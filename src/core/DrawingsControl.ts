@@ -1,4 +1,4 @@
-import type { DrawingController, AddInit } from './drawings/DrawingController';
+import type { DrawingController, AddInit, EditOptions } from './drawings/DrawingController';
 import type { Drawing, DrawingReadoutRow, DrawingTypeKey, SerializedDrawing } from './drawings/Drawing';
 import type { DrawingGroup, DrawingsDocument } from './drawings/document';
 import type { SnapMode } from './drawings/geometry';
@@ -108,10 +108,38 @@ export class DrawingsControl {
         return this;
     }
 
-    /** Create a drawing programmatically (no clicking). Returns it, or null if unsupported. */
+    /** Create a drawing programmatically (no clicking). Returns it, or null if unsupported.
+     *  Its look becomes the tool's remembered one unless `remember: false`; `origin` records
+     *  what made it. Anchors are taken as given: check them first with {@link validate}. */
     add(type: DrawingTypeKey, init: AddInit = {}): Drawing | null {
         if (!this.ok('add')) return null;
         return this.ctrl.add(type, init);
+    }
+
+    /**
+     * What is wrong with a drawing before it is added, one plain English sentence per problem
+     * (an unknown type, too few anchors, a price that is not a number, a position whose stop
+     * is on the target's side). Empty when there is nothing wrong. Changes nothing; the
+     * sentences are for the code or the agent that builds the drawing, not for the chart's user.
+     */
+    validate(type: DrawingTypeKey, init: AddInit = {}): string[] {
+        return this.ctrl.validate(type, init);
+    }
+
+    /**
+     * Run `fn` with every drawing it adds, changes or removes recorded as ONE undo step, and
+     * return what it returns. `fn` must be synchronous: what it does after an `await` is
+     * recorded on its own. When it throws, the edits made so far stay, as that one step.
+     * `undo()` and `redo()` do nothing inside it.
+     */
+    transaction<T>(fn: () => T): T {
+        return this.ctrl.transaction(fn);
+    }
+
+    /** How many undo steps this chart's drawings ever recorded. A host with an undo timeline
+     *  of its own compares it between two events: unchanged means both belong to one step. */
+    get undoSteps(): number {
+        return this.ctrl.undoSteps;
     }
 
     remove(id: string): this {
@@ -120,14 +148,14 @@ export class DrawingsControl {
     }
 
     /** Apply a partial record to a drawing — for a custom (headless) settings UI. */
-    update(id: string, patch: Partial<SerializedDrawing>): this {
-        this.ctrl.update(id, patch);
+    update(id: string, patch: Partial<SerializedDrawing>, opts?: EditOptions): this {
+        this.ctrl.update(id, patch, opts);
         return this;
     }
 
     /** Apply several partial records as one undo step (group hide/lock/reorder from a host UI). */
-    updateMany(patches: ReadonlyArray<{ id: string; patch: Partial<SerializedDrawing> }>): this {
-        this.ctrl.updateMany(patches);
+    updateMany(patches: ReadonlyArray<{ id: string; patch: Partial<SerializedDrawing> }>, opts?: EditOptions): this {
+        this.ctrl.updateMany(patches, opts);
         return this;
     }
 

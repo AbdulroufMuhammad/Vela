@@ -100,6 +100,16 @@ export interface MarketSwitch {
     force?: boolean;
 }
 
+/** Which of the loaded candles `chart.bars()` returns. */
+export interface BarsQuery {
+    /** Open time (epoch ms) of the oldest bar wanted, inclusive. */
+    from?: number;
+    /** Open time (epoch ms) of the newest bar wanted, inclusive. */
+    to?: number;
+    /** Keep at most this many bars, the newest ones. */
+    limit?: number;
+}
+
 /**
  * The chart's current market identity — `chart.market`, the read counterpart of
  * `setMarket`. A SNAPSHOT of the requested market (mutating it changes nothing): it

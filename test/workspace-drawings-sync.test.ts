@@ -23,6 +23,8 @@ beforeAll(() => {
     Element.prototype.animate ??= (() => ({ cancel() {}, finish() {}, addEventListener() {} })) as unknown as Element['animate'];
 });
 
+type Drawings = NonNullable<ReturnType<VelaWorkspace['cell']>>['chart']['drawings'];
+
 const live: VelaWorkspace[] = [];
 afterEach(() => {
     for (const ws of live.splice(0)) ws.destroy();
@@ -63,6 +65,25 @@ describe('drawings link across a layout switch', () => {
         expect(c2.all()[0]!.anchors).toEqual(moved);
         c2.remove(copies[0]!.id);
         expect(c1.all()).toHaveLength(0);
+    });
+
+    it('copies keep the origin, and a look not to remember is remembered on no chart', () => {
+        const ws = mountWorkspace({ layout: '2h', sync: { drawings: true } });
+        const [c1, c2] = ['c1', 'c2'].map((id) => ws.cell(id)!.chart.drawings) as [Drawings, Drawings];
+        const origin = { author: 'agent:analyst', run: 'r1' };
+        const d = c1.add('trendline', { anchors: ANCHORS, style: { lineColor: '#ff8800' }, origin, remember: false })!;
+        expect(c2.all()[0]).toMatchObject({ origin, style: { lineColor: '#ff8800' } });
+        c1.update(d.id, { style: { ...d.style, lineWidth: 6 } }, { remember: false });
+        expect(c2.all()[0]!.style.lineWidth).toBe(6);
+        ws.setLayout('4'); // charts that join later copy it too
+        expect(ws.cell('c4')!.chart.drawings.all()[0]).toMatchObject({ origin });
+        for (const id of ['c1', 'c2', 'c3', 'c4']) expect(ws.cell(id)!.chart.drawings.toolDefaults(), id).toEqual({});
+    });
+
+    it('a look drawn on one linked chart is still remembered on all of them', () => {
+        const ws = mountWorkspace({ layout: '2h', sync: { drawings: true } });
+        ws.cell('c1')!.chart.drawings.add('trendline', { anchors: ANCHORS, style: { lineColor: '#ff8800' } });
+        for (const id of ['c1', 'c2']) expect(ws.cell(id)!.chart.drawings.toolDefaults().trendline?.style?.lineColor, id).toBe('#ff8800');
     });
 
     it('several charts added at once share one link group with the original', () => {

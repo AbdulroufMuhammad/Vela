@@ -2,7 +2,7 @@ import { msg } from '../../i18n/message';
 import type { MessageLike, Translator } from '../../i18n/types';
 import { localizeNumberText, textOf } from '../../i18n/text';
 import { Drawing, type AnchorSlot, type SerializedDrawing } from '../Drawing';
-import type { Projector } from '../geometry';
+import type { DrawingPoint, Projector } from '../geometry';
 import type { SettingsSchema } from '../schema';
 import { LINE_FIELDS, TEXT_SIZE_OPTIONS } from '../schema';
 import { priceFromUnit, priceInUnit } from '../units';
@@ -275,6 +275,15 @@ export class PositionTool extends Drawing {
                 { role: 'target', free: 'both' },
             ],
         };
+    }
+
+    override anchorProblems(): string[] {
+        const problems = super.anchorProblems();
+        if (problems.length > 0) return problems;
+        const [entry, stop, target] = this.anchors as [DrawingPoint, DrawingPoint, DrawingPoint];
+        if (!((stop.price - entry.price) * (target.price - entry.price) < 0)) problems.push('stop and target must be on opposite sides of the entry price');
+        if (!(Math.max(stop.time, target.time) > entry.time)) problems.push('stop or target must be later than the entry, to give the box its width');
+        return problems;
     }
 
     // Placed click-move-click (the inherited 'click' mode), consistent with the box/Gann/range tools.

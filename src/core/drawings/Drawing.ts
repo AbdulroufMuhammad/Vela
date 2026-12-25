@@ -4,6 +4,7 @@ import { defaultStyle, defaultText } from './style';
 import type { SettingsSchema } from './schema';
 import type { MessageLike } from '../i18n/types';
 import { sanitizeShowOn } from './visibility';
+import { sanitizeOrigin, type DrawingOrigin } from './origin';
 import type { DrawingData, DrawingShape, ShapeContext } from './shapes';
 
 /** What a pointer position hits on a drawing: the named part (null for the plain body), and
@@ -157,6 +158,8 @@ export interface SerializedDrawing {
     props?: Record<string, unknown>;
     /** The timeframe bands the drawing shows on (see `TIMEFRAME_BANDS`); absent = every one. */
     showOn?: string[];
+    /** What made the drawing; absent = the user, by hand. */
+    origin?: DrawingOrigin;
 }
 
 /**
@@ -179,6 +182,8 @@ export abstract class Drawing {
     zIndex = 0;
     /** The timeframe bands the drawing shows on; `undefined` = every timeframe. */
     showOn?: string[];
+    /** What made the drawing; `undefined` = the user, by hand. */
+    origin?: DrawingOrigin;
     readonly createdAt: number;
 
     // Public so the registry can construct concrete subclasses; `abstract` still
@@ -193,6 +198,7 @@ export abstract class Drawing {
         this.visible = init.visible ?? true;
         this.zIndex = init.zIndex ?? 0;
         this.showOn = sanitizeShowOn(init.showOn);
+        this.origin = sanitizeOrigin(init.origin);
         this.createdAt = init.createdAt ?? Date.now();
         if (init.props) this.readProps(init.props);
     }
@@ -205,6 +211,27 @@ export abstract class Drawing {
     /** True once enough anchors exist to be a real shape. */
     isComplete(): boolean {
         return this.anchors.length >= this.anchorSchema().min;
+    }
+
+    /**
+     * What keeps these anchors from making a finished drawing, one sentence each; empty when
+     * nothing does. For a caller that supplies every anchor itself: placing by hand cannot
+     * go wrong this way, and records already saved are never held to it.
+     */
+    anchorProblems(): string[] {
+        const { min, max, slots } = this.anchorSchema();
+        // A tool that derives anchors as it is placed stores one per slot, more than it is clicked.
+        const derived = slots.length > max;
+        const least = derived ? slots.length : min;
+        const most = derived ? slots.length : max;
+        const count = this.anchors.length;
+        if (count < least || count > most) {
+            const roles = slots.length > 0 ? ` (${slots.map((s) => s.role).join(', ')})` : '';
+            return [`needs ${least === most ? least : `${least} to ${most}`} anchor${most === 1 ? '' : 's'}${roles}, got ${count}`];
+        }
+        const first = this.anchors[0];
+        if (first && count > 1 && this.anchors.every((a) => a.time === first.time && a.price === first.price)) return ['all anchors are the same point'];
+        return [];
     }
 
     /**
@@ -465,6 +492,7 @@ export abstract class Drawing {
             // Always present (undefined = every timeframe) so an edit can lift a limit; JSON
             // drops the undefined value, so unlimited drawings save as before.
             showOn: this.showOn ? [...this.showOn] : undefined,
+            ...(this.origin ? { origin: { ...this.origin } } : {}),
         };
     }
 

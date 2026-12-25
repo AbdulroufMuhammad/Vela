@@ -2,9 +2,10 @@ import type { IChartRenderer, VisibleRange } from './core/ports/IChartRenderer';
 import type { ScriptingEngine } from './core/ports/ScriptingEngine';
 import type { MarketDataFeed, SymbolFacts } from './core/ports/MarketDataFeed';
 import type { VisibleRangePreset } from './core/visible-range';
-import type { VelaOptions, VelaTheme, MarketSwitch, MarketSnapshot, AddIndicatorOptions } from './core/options';
+import type { VelaOptions, VelaTheme, MarketSwitch, MarketSnapshot, AddIndicatorOptions, BarsQuery } from './core/options';
 import { resolveAnimations } from './core/options';
 import type { InputValue } from './core/model/inputs';
+import type { OHLCV } from './core/model/ohlcv';
 import type { IndicatorHandle } from './core/IndicatorHandle';
 import type { EngineContextSnapshot } from './core/ports/ScriptingEngine';
 import type { NativeIndicatorInfo } from './core/native-indicators';
@@ -389,6 +390,18 @@ export class Vela {
      *  new bars land). Listen to `market:changed` for committed identity changes. */
     get market(): MarketSnapshot {
         return this.orchestrator.marketSnapshot();
+    }
+
+    /**
+     * The candles loaded on the chart, oldest first, as copies. These are the source's own
+     * prices whatever style the chart draws (averaged candles included), and during a replay
+     * only the bars revealed so far, so nothing read here comes from after the cursor. On a
+     * live chart the last bar is still open. `from`/`to` (epoch ms, inclusive) bound the open
+     * times, and `limit` keeps the newest of what they leave. Reads what is loaded, never
+     * fetches: empty before the first load and while a symbol switch is loading.
+     */
+    bars(range?: BarsQuery): OHLCV[] {
+        return this.orchestrator.loadedBars(range);
     }
 
     /** Resolves once the chart is painted and interactive. For a symbol-backed chart this

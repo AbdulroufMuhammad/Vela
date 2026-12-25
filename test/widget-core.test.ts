@@ -597,16 +597,18 @@ describe('range chips: timeframe + fetch depth per window', () => {
 });
 
 describe('WidgetHistory late-resolves the current chart', () => {
-    function fakeChart(): { drawings: { undo: ReturnType<typeof vi.fn>; redo: ReturnType<typeof vi.fn> }; on(ev: string, cb: (p: unknown) => void): () => void; emit(ev: string): void } {
+    function fakeChart(): { drawings: { undo: ReturnType<typeof vi.fn>; redo: ReturnType<typeof vi.fn>; undoSteps: number }; on(ev: string, cb: (p: unknown) => void): () => void; emit(ev: string): void } {
         const listeners = new Map<string, Set<(p: unknown) => void>>();
+        const drawings = { undo: vi.fn(), redo: vi.fn(), undoSteps: 0 };
         return {
-            drawings: { undo: vi.fn(), redo: vi.fn() },
+            drawings,
             on(ev, cb) {
                 if (!listeners.has(ev)) listeners.set(ev, new Set());
                 listeners.get(ev)!.add(cb);
                 return () => listeners.get(ev)!.delete(cb);
             },
             emit(ev) {
+                if (ev !== 'drawing:replaced') drawings.undoSteps += 1; // every edit here is a step of its own
                 for (const cb of listeners.get(ev) ?? []) cb({ id: 'd1' });
             },
         };

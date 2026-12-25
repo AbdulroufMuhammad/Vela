@@ -1,4 +1,4 @@
-import type { CodeUpdateResult, IndicatorHandle, IndicatorEventMap } from '../IndicatorHandle';
+import type { CodeUpdateResult, IndicatorHandle, IndicatorEventMap, IndicatorSeriesValues } from '../IndicatorHandle';
 import type { InputSchema, InputValue } from '../model/inputs';
 import type { ContextSelect, EngineContextSnapshot } from '../ports/ScriptingEngine';
 import type { MoveTarget } from '../options';
@@ -7,6 +7,7 @@ import { TypedEventBus } from '../events/EventBus';
 /** Callback surface the handle uses to drive the orchestrator. */
 export interface IndicatorController {
     getIndicatorContext(id: string, select?: ContextSelect): Promise<EngineContextSnapshot | null>;
+    indicatorSeries(id: string, opts?: { limit?: number }): IndicatorSeriesValues[];
     applyInputs(id: string, values: Record<string, InputValue>): void;
     inputValuesOf(id: string): Record<string, InputValue>;
     propValuesOf(id: string): Record<string, InputValue>;
@@ -102,6 +103,10 @@ export class IndicatorHandleImpl implements IndicatorHandle {
 
     context(select?: ContextSelect): Promise<EngineContextSnapshot | null> {
         return this.controller.getIndicatorContext(this.id, select);
+    }
+
+    series(opts?: { limit?: number }): IndicatorSeriesValues[] {
+        return this.controller.indicatorSeries(this.id, opts);
     }
 
     remove(): void {

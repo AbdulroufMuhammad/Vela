@@ -90,6 +90,10 @@ import { injectChromeStyles } from '../ui/chromeStyles';
 import { css } from '@luxalgo/vela-ui/css';
 import { t } from '@luxalgo/vela-ui/t';
 
+/** A linked copy takes its look from the original and never teaches the tool one: the chart
+ *  the edit was made on already did, if the edit was one to remember. */
+const LINKED_COPY = { remember: false } as const;
+
 /**
  * The workspace options: the widget's chart vocabulary + the shared shell surface + the
  * grid's own options. Every chart option given TOP-LEVEL (symbol, timeframe, priceStyle,
@@ -2671,11 +2675,11 @@ export class VelaWorkspace {
                             // the set (they were away in turn): they take its edit.
                             const followers = peers.filter((p) => group.has(p));
                             for (const p of followers) {
-                                this.cellsById.get(p)?.chart.drawings.update(group.get(p)!, { anchors: later.anchors, style: later.style, text: later.text, props: later.props });
+                                this.cellsById.get(p)?.chart.drawings.update(group.get(p)!, { anchors: later.anchors, style: later.style, text: later.text, props: later.props }, LINKED_COPY);
                             }
                             this.markDrawingEdit(group, followers, mine);
                         } else {
-                            drawings.update(peerId, { anchors: doc.anchors, style: doc.style, text: doc.text, props: doc.props });
+                            drawings.update(peerId, { anchors: doc.anchors, style: doc.style, text: doc.text, props: doc.props }, LINKED_COPY);
                             this.markDrawingEdit(group, [id], this.drawingEditOf(group, sourceId));
                         }
                         continue;
@@ -2693,6 +2697,8 @@ export class VelaWorkspace {
                         text: doc.text,
                         props: doc.props,
                         zIndex: doc.zIndex,
+                        origin: doc.origin,
+                        ...LINKED_COPY,
                     });
                     if (!copy) continue;
                     if (peerId != null) this.drawingLinks.delete(this.drawingLinkKey(market, id, peerId));
@@ -2949,6 +2955,8 @@ export class VelaWorkspace {
                     style: doc.style,
                     text: doc.text,
                     props: doc.props,
+                    origin: doc.origin,
+                    ...LINKED_COPY,
                 });
                 if (copy) group.set(id, copy.id);
             }
@@ -3039,7 +3047,7 @@ export class VelaWorkspace {
                     style: doc.style,
                     text: doc.text,
                     props: doc.props,
-                });
+                }, LINKED_COPY);
                 followed.push(id);
             }
         } finally {

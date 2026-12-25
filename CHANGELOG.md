@@ -2,6 +2,18 @@
 
 All notable changes to Vela, newest first.
 
+## [Unreleased]
+
+### Added
+
+- **Draw a whole analysis from code in one undo step.** `chart.drawings.transaction(() => { … })` groups every drawing added, changed or removed inside it, so one Ctrl+Z takes the lot back. `chart.drawings.validate(type, { anchors })` says what is wrong with a drawing before it reaches the chart, such as a missing point or a position whose stop is on the wrong side. Pass `remember: false` to keep the look of a drawing made from code out of the user's own tool settings.
+- **Record who made a drawing.** A drawing added from code can carry an `origin`: its author, the run it belongs to and the reason it is there. It is saved with the drawing and follows it to linked charts, so an app can find, explain or clear everything one author drew.
+- **Read the candles and indicator values on the chart.** `chart.bars()` returns the loaded candles at their real prices, whatever chart style is shown, and `series()` on an indicator returns the values of each of its plots, built-in indicators included. During a replay both stop at the replayed bar.
+
+### Fixed
+
+- **One Ctrl+Z undoes a change to several drawings.** In the widget and the workspace, deleting, hiding or restyling several drawings at once took several presses to get past: the first one brought them all back, and the next ones did nothing or undid earlier edits out of order.
+
 ## [0.11.4]
 
 ### Added

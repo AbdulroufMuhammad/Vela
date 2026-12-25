@@ -57,6 +57,7 @@ export {
 } from './defaults';
 export { TIMEFRAME_BANDS, timeframeBandOf, shownOnTimeframe, sanitizeShowOn } from './visibility';
 export type { DrawingTypeKey, AnchorSlot, SerializedDrawing } from './Drawing';
+export { sanitizeOrigin, type DrawingOrigin } from './origin';
 export { effectiveFillColor, VALID_FILL, INVALID_FILL, type EffectiveColorTheme } from './effectiveColor';
 export { TrendLine } from './types/TrendLine';
 export { HorizontalLine } from './types/HorizontalLine';
@@ -208,4 +209,4 @@ export {
     type ToolbarGroupConfig,
     type DrawingsOption,
 } from './toolbar';
-export { DrawingController, type AddInit } from './DrawingController';
+export { DrawingController, type AddInit, type EditOptions } from './DrawingController';

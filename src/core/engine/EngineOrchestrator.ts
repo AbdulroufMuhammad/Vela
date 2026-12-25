@@ -6,12 +6,12 @@ import type { Unsubscribe } from '../util/types';
 import { closedBarIndex, isSameBar, isNewerBar, sameBarValues, type OHLCV } from '../model/ohlcv';
 import type { IndicatorModel } from '../model/indicator';
 import type { ValuePatch, SeriesValueDelta } from '../model/patch';
-import { isLineLikeSeries } from '../model/series';
+import { isLineLikeSeries, seriesShownOn } from '../model/series';
 import type { InputSchema, InputValue } from '../model/inputs';
-import { normalizeSession, effectiveSession, type MarketSession, type VelaTheme, type MarketConfig, type MarketSwitch, type MarketSnapshot, type AddIndicatorOptions, type PriceStyle, type MoveTarget, type PaneInfo } from '../options';
+import { normalizeSession, effectiveSession, type MarketSession, type VelaTheme, type MarketConfig, type MarketSwitch, type MarketSnapshot, type BarsQuery, type AddIndicatorOptions, type PriceStyle, type MoveTarget, type PaneInfo } from '../options';
 import type { PaneController } from '../PanesControl';
 import type { PaneAction } from '../ports/IChartRenderer';
-import type { CodeUpdateResult, IndicatorHandle } from '../IndicatorHandle';
+import type { CodeUpdateResult, IndicatorHandle, IndicatorSeriesValues } from '../IndicatorHandle';
 import type { ContextSelect, EngineContextSnapshot } from '../ports/ScriptingEngine';
 import type { ScriptRun, ScriptRunCause } from '../script-run';
 import type { StrategyTrade } from '../model/strategy';
@@ -2508,6 +2508,28 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         return session?.getContext?.(select) ?? Promise.resolve(null);
     }
 
+    /** The plotted values of one indicator (see {@link IndicatorHandle.series}), read off its model. */
+    indicatorSeries(id: string, opts: { limit?: number } = {}): IndicatorSeriesValues[] {
+        const record = this.registry.get(id);
+        if (!record?.model || record.hidden || record.loading) return [];
+        const out: IndicatorSeriesValues[] = [];
+        for (const spec of record.model.series) {
+            if (spec.kind === 'markers' || !seriesShownOn(spec, 'dataWindow')) continue;
+            const points = isLineLikeSeries(spec)
+                ? newest(spec.points, opts.limit).map((p) => ({ time: p.time, value: finiteOrNull(p.value) }))
+                : newest(spec.bars, opts.limit).filter((b) => b != null).map((b) => ({ time: b.time, value: finiteOrNull(b.close) }));
+            out.push({ id: spec.id, title: spec.title, kind: spec.kind, points });
+        }
+        return out;
+    }
+
+    /** Copies of the loaded candles (see {@link Vela.bars}): the source's own prices, never a
+     *  chart style's reworked ones, and during a replay only what it has revealed. */
+    loadedBars(range: BarsQuery = {}): OHLCV[] {
+        const { from = -Infinity, to = Infinity, limit } = range;
+        return newest(this.rawBars.filter((b) => b.time >= from && b.time <= to), limit).map((b) => ({ ...b }));
+    }
+
     removeIndicator(id: string): void {
         const record = this.registry.remove(id);
         // Removing the auto-added volume is a USER decision — make it stick: the
@@ -3659,6 +3681,15 @@ function usableTicks(value: unknown): readonly ReplayTick[] {
     return (value as ReplayTick[]).filter(
         (t) => t != null && Number.isFinite(t.price) && optional(t.volume) && optional(t.high) && optional(t.low) && optional(t.open),
     );
+}
+
+/** The last `limit` items; all of them without a usable limit. */
+function newest<T>(items: readonly T[], limit: number | undefined): readonly T[] {
+    return limit !== undefined && limit >= 0 ? items.slice(Math.max(0, items.length - Math.floor(limit))) : items;
+}
+
+function finiteOrNull(value: number | null): number | null {
+    return value !== null && Number.isFinite(value) ? value : null;
 }
 
 function yieldToPaint(): Promise<void> {

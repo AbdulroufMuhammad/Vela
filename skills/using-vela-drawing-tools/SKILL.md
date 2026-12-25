@@ -55,8 +55,24 @@ const off = chart.on('drawing:created', ({ id }) => console.log('drew', id));
 Interactive methods (`add`, `setTool`, `select`, the toolbar) need a renderer that paints
 drawings: check `chart.drawings.supported`. Reading, `fromJSON`, `update`, `remove` and undo
 always work. `add` returns `null` for a type key that is not registered. A lock stops the
-user's gestures only: `remove` from code deletes a locked drawing. Drawings carry no owner
-field: to replace "the ones my code drew", keep their ids.
+user's gestures only: `remove` from code deletes a locked drawing. Drawings from code
+carry no owner unless you pass `origin`: do, to find "the ones my code drew" again.
+
+A script or an agent that draws several at once checks them, groups them and signs them:
+
+```js
+const items = [{ type: 'hline', anchors: [{ time: bars[40].time, price: bars[40].high }] }];
+const problems = items.flatMap((i) => d.validate(i.type, { anchors: i.anchors })); // sentences; [] = fine
+if (!problems.length) {
+    d.transaction(() => { // synchronous; one undo step
+        for (const i of items) d.add(i.type, { anchors: i.anchors, remember: false, origin: { author: 'my-script', run: 'r1' } });
+    });
+}
+d.removeMany(d.all().filter((x) => x.origin?.run === 'r1').map((x) => x.id));
+```
+
+`remember: false` keeps the look out of the user's own tool settings. A `position` added from
+code needs its three anchors: entry, stop, target.
 
 ## What a drawing gives back
 

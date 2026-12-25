@@ -451,6 +451,40 @@ chart.drawings.showToolbar(false);  // hide the toolbar (drawings still work fro
 See the [`chart.drawings` reference](./api-reference.md#chartdrawings--the-drawings-control-surface) for the full
 method list and which methods are gated by renderer support.
 
+### Drawing an analysis from code
+
+A script, an import or an agent that places several drawings should check them, group them and
+sign them:
+
+```js
+const run = 'run-42';
+const plan = [
+    { type: 'hline', anchors: [{ time: bars[40].time, price: 64200 }], reason: 'Three touches' },
+    { type: 'position', anchors: [entry, stop, target], reason: 'Breakout retest' },
+];
+
+const problems = plan.flatMap((d) => chart.drawings.validate(d.type, { anchors: d.anchors }));
+if (problems.length === 0) {
+    chart.drawings.transaction(() => {
+        for (const { type, anchors, reason } of plan) {
+            chart.drawings.add(type, { anchors, remember: false, origin: { author: 'my-script', run, reason } });
+        }
+    });
+}
+
+// Later: take back everything that run drew, by hand edits included.
+chart.drawings.removeMany(chart.drawings.all().filter((d) => d.origin?.run === run).map((d) => d.id));
+```
+
+- **`validate`** returns one sentence per problem and draws nothing. `add` takes anchors as they
+  are, so a drawing with too few of them would be stored and never show properly. From code, a
+  `position` needs all three of its anchors: entry, stop and target.
+- **`transaction`** makes the whole batch one undo step. Its function must be synchronous.
+- **`remember: false`** leaves the tool's remembered settings alone, so the user's next drawing
+  does not take the script's colors.
+- **`origin`** is saved with the drawing and copied to linked charts. A copy the user makes of
+  the drawing has none: it is theirs. Treat `reason` as plain text when you display it.
+
 ---
 
 ## Tool and mode state from code

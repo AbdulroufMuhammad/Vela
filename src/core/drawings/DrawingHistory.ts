@@ -22,8 +22,20 @@ export class DrawingHistory {
     private pending: DrawingsDocument | null = null; // pre-mutation snapshot of the open transaction
     private dirtied = false; // promoted-once guard within a transaction
     private depth = 0; // transaction nesting (re-entrancy)
+    private recorded = 0;
 
     constructor(private readonly cap = 100) {}
+
+    /** How many undo entries were ever recorded: it moves on when an edit starts a new entry
+     *  and stands still while edits join the open one. Never goes back. */
+    get steps(): number {
+        return this.recorded;
+    }
+
+    /** Whether a transaction is open. */
+    get open(): boolean {
+        return this.depth > 0;
+    }
 
     /** Open a transaction; `snapshot` is the model state BEFORE any mutation in it. */
     begin(snapshot: DrawingsDocument): void {
@@ -100,6 +112,7 @@ export class DrawingHistory {
 
     private push(doc: DrawingsDocument): void {
         this.undoStack.push(doc);
+        this.recorded += 1;
         if (this.undoStack.length > this.cap) this.undoStack.shift();
         this.redoStack = []; // a fresh mutation invalidates redo
     }

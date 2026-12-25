@@ -3,6 +3,7 @@ import { Drawing, type SerializedDrawing } from './Drawing';
 import { reviveDrawing } from './registry';
 import { clonePlain, migrate, sanitizeGroups, type DrawingGroup, type DrawingsDocument, DRAWINGS_DOC_VERSION } from './document';
 import { sanitizeShowOn } from './visibility';
+import { sanitizeOrigin } from './origin';
 
 /**
  * The single source of truth for a chart's user drawings. Owns identity + paint
@@ -68,6 +69,7 @@ export class DrawingStore {
         if (patch.zIndex !== undefined) d.zIndex = patch.zIndex;
         if (patch.props !== undefined) d.applyProps(patch.props); // per-type extras (e.g. fib levels)
         if ('showOn' in patch) d.showOn = sanitizeShowOn(patch.showOn); // present-but-undefined lifts the limit
+        if (patch.origin !== undefined) d.origin = sanitizeOrigin(patch.origin);
         this.emit();
         return d;
     }

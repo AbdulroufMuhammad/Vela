@@ -1,6 +1,7 @@
 import type { InputSchema, InputValue } from './model/inputs';
 import type { ContextSelect, EngineContextSnapshot } from './ports/ScriptingEngine';
 import type { MoveTarget } from './options';
+import type { SeriesKind } from './model/series';
 
 /** Per-indicator events emitted on `handle.on(...)`. */
 export interface IndicatorEventMap extends Record<string, unknown> {
@@ -15,6 +16,17 @@ export interface CodeUpdateResult {
     ok: boolean;
     /** Why the update did not land — the previous code is running again. Null on success. */
     error: Error | null;
+}
+
+/** One plot of an indicator, as {@link IndicatorHandle.series} reports it. */
+export interface IndicatorSeriesValues {
+    /** The plot's id, unique within the indicator and stable across its re-runs. */
+    id: string;
+    /** The plot's name, in English whatever the chart's language. */
+    title: string;
+    kind: SeriesKind;
+    /** Oldest first; `null` marks a bar with no value. A candle plot reports its closes. */
+    points: Array<{ time: number; value: number | null }>;
 }
 
 /**
@@ -99,5 +111,14 @@ export interface IndicatorHandle {
      * extracted keys (keeps worker transfers small). Re-pull on `'context:changed'`.
      */
     context(select?: ContextSelect): Promise<EngineContextSnapshot | null>;
+    /**
+     * The values the indicator plots, one entry per named plot (an RSI's line, each band of an
+     * envelope), as copies: what the data window lists, over every loaded bar. Works for native
+     * and script indicators alike, with no engine context. Empty while the indicator is hidden
+     * or has not computed yet, and for one that draws no plots (a volume profile). `limit`
+     * keeps the newest points of each plot. A plot shifted forward has points past the last bar,
+     * and a live chart's last bar is still open, so its value can still change.
+     */
+    series(opts?: { limit?: number }): IndicatorSeriesValues[];
     remove(): void;
 }

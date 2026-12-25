@@ -16,6 +16,8 @@ export class WidgetHistory {
     private muted = false;
     /** The steps that delegate to the core's drawing history, to drop when that history is emptied. */
     private readonly drawingSteps = new Set<HistoryAction>();
+    /** The bound chart's drawing step already on the timeline (`drawings.undoSteps`). */
+    private seenStep = 0;
 
     /** `getChart` late-resolves the CURRENT chart: drawing steps recorded before a chart
      *  rebuild must undo on the chart that exists when the user presses Ctrl+Z, not on a
@@ -68,10 +70,11 @@ export class WidgetHistory {
     /** (Re)bind to a chart: drawing edits enter the unified stack as delegate steps. */
     onChart(chart: Vela): void {
         for (const u of this.unsubs) u();
+        this.seenStep = chart.drawings.undoSteps;
         this.unsubs = [
-            chart.on('drawing:created', () => this.pushDrawingStep()),
-            chart.on('drawing:edited', () => this.pushDrawingStep()),
-            chart.on('drawing:removed', () => this.pushDrawingStep()),
+            chart.on('drawing:created', () => this.pushDrawingStep(chart)),
+            chart.on('drawing:edited', () => this.pushDrawingStep(chart)),
+            chart.on('drawing:removed', () => this.pushDrawingStep(chart)),
             // A replaced document empties the core's drawing history: the steps that
             // delegate to it would each take a Ctrl+Z and undo nothing.
             chart.on('drawing:replaced', () => this.dropDrawingSteps()),
@@ -84,10 +87,15 @@ export class WidgetHistory {
         this.listeners.clear();
     }
 
-    private pushDrawingStep(): void {
-        const step: HistoryAction = { undo: () => this.getChart()?.drawings.undo(), redo: () => this.getChart()?.drawings.redo() };
-        this.drawingSteps.add(step);
-        this.push(step);
+    private pushDrawingStep(chart: Vela): void {
+        // A batch announces each of its drawings but is one step in the core: a step per event
+        // would leave some that take a Ctrl+Z and undo nothing, or undo an older edit too early.
+        const step = chart.drawings.undoSteps;
+        if (step === this.seenStep) return;
+        this.seenStep = step;
+        const action: HistoryAction = { undo: () => this.getChart()?.drawings.undo(), redo: () => this.getChart()?.drawings.redo() };
+        this.drawingSteps.add(action);
+        this.push(action);
     }
 
     private dropDrawingSteps(): void {

@@ -13,6 +13,7 @@ import { DrawingHistory } from './DrawingHistory';
 import { createDrawing, deserializeDrawing } from './registry';
 import type { Drawing, DrawingReadoutRow, DrawingTypeKey, SerializedDrawing } from './Drawing';
 import type { SnapMode } from './geometry';
+import type { DrawingOrigin } from './origin';
 import { clonePlain, type DrawingGroup, type DrawingsDocument } from './document';
 import {
     applyToolDefaults,
@@ -31,8 +32,15 @@ function factoryDefaults(d: Drawing): DrawingToolDefaults | undefined {
     return fresh ? captureToolDefaults(fresh) : undefined;
 }
 
+/** How an edit made from code treats the tool's remembered settings. */
+export interface EditOptions {
+    /** `false` leaves the tool's remembered settings alone: the look of this drawing does not
+     *  become what the user's next one of the type starts from. Default `true`. */
+    remember?: boolean;
+}
+
 /** Optional seed for a programmatic {@link DrawingController.add}. */
-export interface AddInit {
+export interface AddInit extends EditOptions {
     paneId?: string;
     anchors?: SerializedDrawing['anchors'];
     style?: Partial<SerializedDrawing['style']>;
@@ -43,6 +51,8 @@ export interface AddInit {
      *  `drawingDepth` — the candles read on top of a fresh drawing; pass an explicit key
      *  for any other slot in the stack. */
     zIndex?: number;
+    /** What makes the drawing, when it is not the user (see {@link DrawingOrigin}). */
+    origin?: DrawingOrigin;
 }
 
 /**
@@ -364,6 +374,7 @@ export class DrawingController {
             anchors: init.anchors,
             text: init.text,
             zIndex: init.zIndex ?? this.startZ(type, init.paneId ?? 'price'),
+            origin: init.origin,
         });
         if (!d) return null;
         // The tool's remembered settings first, then whatever the caller passed explicitly.
@@ -373,9 +384,39 @@ export class DrawingController {
         if (init.props) d.applyProps(init.props);
         this.history.record(this.store.serialize());
         this.store.add(d);
-        this.captureDefaults(d.id);
+        if (init.remember !== false) this.captureDefaults(d.id);
         this.events.emit('drawing:created', { id: d.id });
         return d;
+    }
+
+    /**
+     * What is wrong with a drawing before it is added, one sentence per problem; empty when
+     * `add` would make a drawing that shows. Changes nothing.
+     */
+    validate(type: DrawingTypeKey, init: AddInit = {}): string[] {
+        if (!getDrawingType(type)) return [`unknown drawing type "${type}"`];
+        const anchors: unknown = init.anchors ?? [];
+        if (!Array.isArray(anchors)) return ['anchors must be a list of { time, price }'];
+        const bad = anchors.flatMap((a: Partial<SerializedDrawing['anchors'][number]> | null, i) =>
+            a && Number.isFinite(a.time) && Number.isFinite(a.price) ? [] : [`anchor ${i + 1} needs a finite time and price`],
+        );
+        if (bad.length > 0) return bad;
+        return createDrawing(type, { paneId: init.paneId ?? 'price', anchors, props: init.props })?.anchorProblems() ?? [];
+    }
+
+    /** Run `fn` with every drawing edit it makes recorded as ONE undo step. */
+    transaction<T>(fn: () => T): T {
+        this.history.begin(this.store.serialize());
+        try {
+            return fn();
+        } finally {
+            this.history.commit();
+        }
+    }
+
+    /** How many undo steps were ever recorded (see {@link DrawingHistory.steps}). */
+    get undoSteps(): number {
+        return this.history.steps;
     }
 
     remove(id: string): void {
@@ -383,7 +424,7 @@ export class DrawingController {
     }
 
     /** Apply a partial record to a drawing (headless write-back from a custom UI). */
-    update(id: string, patch: Partial<SerializedDrawing>): void {
+    update(id: string, patch: Partial<SerializedDrawing>, opts: EditOptions = {}): void {
         const before = this.store.serialize();
         // Public callers may send a partial style; merge onto the live style so they
         // don't wipe sibling keys. Edit intents write full `serialize()` style and go
@@ -391,17 +432,17 @@ export class DrawingController {
         const cur = patch.style ? this.store.get(id) : undefined;
         const resolved =
             patch.style && cur ? { ...patch, style: { ...cur.style, ...patch.style } } : patch;
-        if (this.updateDrawing(id, resolved)) {
+        if (this.updateDrawing(id, resolved, opts.remember)) {
             this.history.record(before);
             this.events.emit('drawing:edited', { id });
         }
     }
 
     /** Apply several partial records as ONE undo step (e.g. hiding/locking/reordering a group). */
-    updateMany(patches: ReadonlyArray<{ id: string; patch: Partial<SerializedDrawing> }>): void {
+    updateMany(patches: ReadonlyArray<{ id: string; patch: Partial<SerializedDrawing> }>, opts: EditOptions = {}): void {
         this.history.begin(this.store.serialize());
         for (const { id, patch } of patches) {
-            if (this.updateDrawing(id, patch)) {
+            if (this.updateDrawing(id, patch, opts.remember)) {
                 this.history.markDirty();
                 this.events.emit('drawing:edited', { id });
             }
@@ -508,6 +549,7 @@ export class DrawingController {
 
     // ── undo / redo (core-owned; works even without renderer support) ──
     undo(): void {
+        if (this.history.open) return; // the open step is not whole yet: there is nothing to take back
         const next = this.history.undo(this.store.serialize());
         if (!next) return;
         this.restoreSnapshot(next);
@@ -515,6 +557,7 @@ export class DrawingController {
     }
 
     redo(): void {
+        if (this.history.open) return;
         const next = this.history.redo(this.store.serialize());
         if (!next) return;
         this.restoreSnapshot(next);
@@ -680,7 +723,8 @@ export class DrawingController {
         for (const doc of docs) {
             // A copy keeps its source's DEPTH: the clone lands at the same z and, tying it,
             // paints just in front of it — "duplicate then drag" without a jump up the stack.
-            const d = deserializeDrawing({ ...doc, id: this.store.nextId() });
+            // It is the user's own, though: whoever made the source did not make the copy.
+            const d = deserializeDrawing({ ...doc, id: this.store.nextId(), origin: undefined });
             if (!d) continue;
             this.store.add(d);
             this.history.markDirty();
@@ -700,12 +744,12 @@ export class DrawingController {
 
     /** `store.update` that remembers the drawing's settings only when the patch changed them:
      *  moving an older drawing must not hand its look back to the tool. */
-    private updateDrawing(id: string, patch: Partial<SerializedDrawing>): boolean {
+    private updateDrawing(id: string, patch: Partial<SerializedDrawing>, remember = true): boolean {
         const cur = this.store.get(id);
         const before = cur ? captureToolDefaults(cur) : undefined;
         if (!this.store.update(id, patch)) return false;
         const after = this.store.get(id);
-        if (after && !sameToolDefaults(before, captureToolDefaults(after))) this.captureDefaults(id);
+        if (remember && after && !sameToolDefaults(before, captureToolDefaults(after))) this.captureDefaults(id);
         return true;
     }
 

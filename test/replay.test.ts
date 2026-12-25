@@ -979,3 +979,91 @@ describe('lower-timeframe ticks', () => {
         expect(ticks).toEqual([]);
     });
 });
+
+describe('reading the chart: chart.bars() and handle.series()', () => {
+    const lastOf = <T,>(items: readonly T[]): T => items[items.length - 1]!;
+
+    it('returns copies of the loaded candles, bounded by time and count', async () => {
+        const { chart } = make({ live: false });
+        expect(chart.bars()).toEqual([]); // nothing loaded yet
+        await chart.ready();
+        await chart.historyComplete();
+        const all = chart.bars();
+        expect(all).toHaveLength(100);
+        expect([all[0]!.close, all[99]!.close]).toEqual([100, 199]);
+        expect(chart.bars({ limit: 2 }).map((b) => b.close)).toEqual([198, 199]);
+        expect(chart.bars({ limit: 0 })).toEqual([]);
+        expect(chart.bars({ from: all[10]!.time, to: all[12]!.time }).map((b) => b.close)).toEqual([110, 111, 112]);
+        expect(chart.bars({ to: all[12]!.time, limit: 1 }).map((b) => b.close)).toEqual([112]);
+        all[0]!.close = -1;
+        expect(chart.bars()[0]!.close).toBe(100);
+    });
+
+    it('never shows a bar the replay has not revealed, in candles or in indicator values', async () => {
+        const { chart } = make();
+        await chart.ready();
+        const ma = chart.addNativeIndicator('moving-average', { inputs: { length: 3 } });
+        await flush();
+        const from = chart.bars()[39]!.time;
+        await chart.replay.start({ from });
+        await flush();
+        const newest = (): number[] => [lastOf(chart.bars()).time, lastOf(ma.series()[0]!.points).time];
+        expect(newest()).toEqual([from, from]);
+        expect(chart.bars({ to: Infinity })).toHaveLength(40);
+        chart.replay.step();
+        await flush();
+        expect(newest()).toEqual([from + HOUR, from + HOUR]);
+        chart.replay.stop();
+        await flush();
+        expect(chart.bars()).toHaveLength(100);
+    });
+
+    it('is empty while another symbol loads, so no price of the old one is read as the new one', async () => {
+        const { chart, feed } = make({ live: false });
+        await chart.ready();
+        await chart.historyComplete();
+        const ma = chart.addNativeIndicator('moving-average', { inputs: { length: 3 } });
+        await flush();
+        expect(ma.series()[0]!.points.length).toBe(100);
+        let open!: () => void;
+        feed.gate = new Promise<void>((r) => (open = r));
+        const switched = chart.setMarket({ symbol: 'BBB' });
+        expect(chart.bars()).toEqual([]);
+        expect(ma.series().every((s) => s.points.length === 0)).toBe(true);
+        open();
+        await switched;
+        expect(chart.bars().length).toBeGreaterThan(0);
+    });
+
+    it('reads real prices under a style that reworks the candles', async () => {
+        registerChartType({ id: 'replay-probe', label: 'Probe', barTransform: { full: (bars: OHLCV[]) => bars.map((b) => ({ ...b, close: 0 })), next: (b: OHLCV) => ({ ...b, close: 0 }) } } as never);
+        const { chart, renderer } = make({ live: false, priceStyle: 'replay-probe' });
+        await chart.ready();
+        expect(lastOf(renderer.bars).close).toBe(0); // the style is really applied
+        expect(lastOf(chart.bars()).close).toBe(199);
+    });
+
+    it('reads each plot of a native indicator by name, and nothing while it is hidden', async () => {
+        const { chart } = make({ live: false });
+        await chart.ready();
+        await chart.historyComplete();
+        const bb = chart.addNativeIndicator('bollinger-bands', { inputs: { length: 5 } });
+        await flush();
+        const plots = bb.series();
+        expect(plots.length).toBeGreaterThanOrEqual(3);
+        expect(new Set(plots.map((p) => p.id)).size).toBe(plots.length);
+        const last = plots.map((p) => lastOf(p.points).value!);
+        expect(last).toContain(197); // closes 195..199
+        expect(plots[0]!.points[0]!.value).toBeNull(); // too few bars for a value
+        expect(bb.series({ limit: 4 }).every((p) => p.points.length === 4)).toBe(true);
+        lastOf(plots[0]!.points).value = -1;
+        expect(bb.series().map((p) => lastOf(p.points).value)).toEqual(last);
+        bb.setVisible(false);
+        expect(bb.series()).toEqual([]);
+        bb.setVisible(true);
+        await flush();
+        expect(bb.series().map((p) => lastOf(p.points).value)).toEqual(last);
+        bb.remove();
+        expect(bb.series()).toEqual([]);
+    });
+});

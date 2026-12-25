@@ -82,6 +82,9 @@ export type {
     DrawingText,
     DrawingsDocument,
     DrawingGroup,
+    DrawingOrigin,
+    AddInit as DrawingInit,
+    EditOptions as DrawingEditOptions,
     DrawingsOption,
     DrawingTypeMeta,
     ToolbarDefinition,
@@ -110,6 +113,7 @@ export type {
     MarketHistoryConfig,
     MarketSwitch,
     MarketSnapshot,
+    BarsQuery,
     WebGLAntialias,
     VelaTheme,
     ThemeName,
@@ -130,7 +134,7 @@ export type {
     FreePanEvent,
     FreePanTrigger,
 } from './core/options';
-export type { CodeUpdateResult, IndicatorHandle, IndicatorEventMap } from './core/IndicatorHandle';
+export type { CodeUpdateResult, IndicatorHandle, IndicatorEventMap, IndicatorSeriesValues } from './core/IndicatorHandle';
 export type { VelaEventMap } from './core/events/types';
 // The script-run surface: the `script:run` payload and what `chart.runScript()` resolves.
 export type { ScriptRun, ScriptRunCause, ScriptRunResult } from './core/script-run';
