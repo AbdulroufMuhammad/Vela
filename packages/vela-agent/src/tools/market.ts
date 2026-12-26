@@ -2,6 +2,7 @@ import type { OHLCV } from '@luxalgo/vela';
 import { levels, swings } from '../market/measure';
 import { APPROACH, marketState, MIN_BARS } from '../market/state';
 import { barRows, isoTime, num, readTime, short } from './format';
+import { studied, TIMEFRAME } from './study';
 import { ToolError, type AgentTool, type ToolContext } from './types';
 
 export function loadedBars({ chart }: Pick<ToolContext, 'chart'>): OHLCV[] {
@@ -42,9 +43,9 @@ export const measureMarket: AgentTool = {
     name: 'measure_market',
     description:
         'Measures the kind of market on the chart by fixed rules: trend, range, volatile, transition or mixed, with volatility, swing structure and volume, and how to analyze that kind. Call it before choosing tools.',
-    parameters: { type: 'object', properties: {} },
-    run(_args, ctx) {
-        const bars = loadedBars(ctx);
+    parameters: { type: 'object', properties: { timeframe: TIMEFRAME } },
+    async run(args: { timeframe?: string }, ctx) {
+        const bars = await studied(ctx, args.timeframe);
         const m = marketState(bars);
         if (!m) throw new ToolError(`At least ${MIN_BARS} moving candles are needed to measure the market; ${bars.length} are loaded.`);
         return {
@@ -97,10 +98,10 @@ export const findSwings: AgentTool = {
     description: 'The confirmed swing highs and lows, with exact times and prices to anchor trend lines, channels, Fibonacci tools and patterns on.',
     parameters: {
         type: 'object',
-        properties: { strength: STRENGTH, count: { type: 'integer', minimum: 2, maximum: 100, description: 'How many, the newest. Default 20.' } },
+        properties: { timeframe: TIMEFRAME, strength: STRENGTH, count: { type: 'integer', minimum: 2, maximum: 100, description: 'How many, the newest. Default 20.' } },
     },
-    run(args: { strength?: number; count?: number }, ctx) {
-        const found = swings(loadedBars(ctx), args.strength ?? 3).slice(-(args.count ?? 20));
+    async run(args: { timeframe?: string; strength?: number; count?: number }, ctx) {
+        const found = swings(await studied(ctx, args.timeframe), args.strength ?? 3).slice(-(args.count ?? 20));
         return { swings: found.map((s) => ({ kind: s.kind, time: isoTime(s.time), price: num(s.price) })) };
     },
 };
@@ -108,9 +109,9 @@ export const findSwings: AgentTool = {
 export const findLevels: AgentTool = {
     name: 'find_levels',
     description: 'Support and resistance: prices where two or more swings met, nearest to the last price first, with their touches.',
-    parameters: { type: 'object', properties: { strength: STRENGTH } },
-    run(args: { strength?: number }, ctx) {
-        const found = levels(loadedBars(ctx), args.strength ?? 3).slice(0, 16);
+    parameters: { type: 'object', properties: { timeframe: TIMEFRAME, strength: STRENGTH } },
+    async run(args: { timeframe?: string; strength?: number }, ctx) {
+        const found = levels(await studied(ctx, args.timeframe), args.strength ?? 3).slice(0, 16);
         return {
             levels: found.map((l) => ({
                 price: num(l.price),

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { claudeAnalyst } from './scripts/claude-analyst.mjs';
 import { velaMcp } from './scripts/vela-mcp.mjs';
 import { velaSource } from './scripts/vela-source.mjs';
 import { velaUiSource } from './scripts/vela-ui-source.mjs';
@@ -12,5 +13,5 @@ import { velaUiSource } from './scripts/vela-ui-source.mjs';
 export default defineConfig({
     root: 'playground',
     server: { port: 5190, strictPort: true },
-    plugins: [velaUiSource(), velaSource(), velaMcp()],
+    plugins: [velaUiSource(), velaSource(), velaMcp(), claudeAnalyst()],
 });

@@ -3,6 +3,10 @@
         "vela": {
             "type": "http",
             "url": "http://localhost:5190/mcp"
+        },
+        "twelvedata": {
+            "type": "http",
+            "url": "https://mcp.twelvedata.com/mcp"
         }
     }
 }

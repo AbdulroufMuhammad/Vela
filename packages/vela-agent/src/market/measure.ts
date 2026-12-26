@@ -75,18 +75,14 @@ export interface Swing {
     price: number;
 }
 
-/**
- * The confirmed turning points: a high (low) no bar within `strength` bars on either side goes
- * past. Runs of the same kind keep their extreme, so highs and lows alternate. The last
- * `strength` bars never hold one: what follows them is not known yet.
- */
-export function swings(bars: readonly OHLCV[], strength = 3): Swing[] {
-    const out: Swing[] = [];
-    const put = (s: Swing): void => {
-        const last = out[out.length - 1];
-        if (last?.kind !== s.kind) out.push(s);
-        else if (s.kind === 'high' ? s.price > last.price : s.price < last.price) out[out.length - 1] = s;
-    };
+/** A turning point with the bar it sits on. It is known `strength` bars after that bar. */
+export interface Pivot extends Swing {
+    index: number;
+}
+
+/** Every high (low) that no bar within `strength` bars on either side goes past, in order. */
+export function pivots(bars: readonly OHLCV[], strength = 3): Pivot[] {
+    const out: Pivot[] = [];
     for (let i = strength; i < bars.length - strength; i += 1) {
         const b = bars[i]!;
         let high = true;
@@ -94,14 +90,30 @@ export function swings(bars: readonly OHLCV[], strength = 3): Swing[] {
         for (let j = i - strength; j <= i + strength; j += 1) {
             if (j === i) continue;
             const o = bars[j]!;
-            // An equal neighbor counts once: the first of the two is the swing.
+            // An equal neighbor counts once: the first of the two is the pivot.
             if (o.high > b.high || (j < i && o.high === b.high)) high = false;
             if (o.low < b.low || (j < i && o.low === b.low)) low = false;
         }
-        if (high) put({ kind: 'high', time: b.time, price: b.high });
-        if (low) put({ kind: 'low', time: b.time, price: b.low });
+        if (high) out.push({ kind: 'high', time: b.time, price: b.high, index: i });
+        if (low) out.push({ kind: 'low', time: b.time, price: b.low, index: i });
     }
     return out;
+}
+
+/** The pivots with each run of one kind reduced to its extreme, so that highs and lows alternate. */
+export function alternating(points: readonly Pivot[]): Pivot[] {
+    const out: Pivot[] = [];
+    for (const p of points) {
+        const last = out[out.length - 1];
+        if (last?.kind !== p.kind) out.push(p);
+        else if (p.kind === 'high' ? p.price > last.price : p.price < last.price) out[out.length - 1] = p;
+    }
+    return out;
+}
+
+/** The confirmed swing highs and lows, alternating. The last `strength` bars never hold one. */
+export function swings(bars: readonly OHLCV[], strength = 3): Swing[] {
+    return alternating(pivots(bars, strength)).map(({ kind, time, price }) => ({ kind, time, price }));
 }
 
 export interface Level {
@@ -119,7 +131,7 @@ export interface Level {
 /** Prices where at least two turning points met, nearest to the last close first. */
 export function levels(bars: readonly OHLCV[], strength = 3): Level[] {
     const last = bars[bars.length - 1];
-    const atr = median(atrSeries(bars).filter(Number.isFinite));
+    const atr = usualAtr(bars);
     if (!last || !(atr > 0)) return [];
     const points = swings(bars, strength).sort((a, b) => a.price - b.price);
     const out: Level[] = [];
@@ -146,6 +158,17 @@ export function levels(bars: readonly OHLCV[], strength = 3): Level[] {
     }
     close();
     return out.sort((a, b) => a.distanceAtr - b.distanceAtr);
+}
+
+/** The usual average true range over the bars: the unit every distance here is measured in. */
+export function usualAtr(bars: readonly OHLCV[]): number {
+    return median(atrSeries(bars).filter(Number.isFinite));
+}
+
+export function ema(values: readonly number[], length: number): number[] {
+    const k = 2 / (length + 1);
+    let at = values[0] ?? NaN;
+    return values.map((v) => (at += (v - at) * k));
 }
 
 export function median(values: readonly number[]): number {

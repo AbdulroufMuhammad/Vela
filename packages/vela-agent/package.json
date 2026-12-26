@@ -7,13 +7,18 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./panel": "./src/panel/index.ts"
   },
   "peerDependencies": {
-    "@luxalgo/vela": "*"
+    "@luxalgo/vela": "*",
+    "@luxalgo/vela-ui": "*"
   },
   "peerDependenciesMeta": {
     "@luxalgo/vela": {
+      "optional": true
+    },
+    "@luxalgo/vela-ui": {
       "optional": true
     }
   }

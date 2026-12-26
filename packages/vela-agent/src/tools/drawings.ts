@@ -114,7 +114,8 @@ export function drawTool(): AgentTool {
                 }),
             );
             if (results.every((r) => 'error' in r)) throw new ToolError(`Nothing was drawn. ${results.map((r) => `drawings[${r.index}]: ${(r as { error: string }).error}`).join(' ')}`);
-            return { drawings: results };
+            const crowded = crowding(ctx);
+            return { drawings: results, ...(crowded.length ? { hard_to_read: crowded } : {}) };
         },
     };
 }
@@ -206,6 +207,33 @@ export const removeDrawings: AgentTool = {
         return { removed: args.ids };
     },
 };
+
+/** What will read badly on the chart as the user sees it now: worth fixing before going on. */
+function crowding({ chart, journal }: ToolContext): string[] {
+    const view = chart.getVisibleRange();
+    const bars = view ? chart.bars({ from: view.from, to: view.to }) : [];
+    if (!view || bars.length < 2) return [];
+    const span = Math.max(...bars.map((b) => b.high)) - Math.min(...bars.map((b) => b.low));
+    const width = view.to - view.from;
+    const mine = chart.drawings.all().filter((d) => d.paneId === 'price' && d.origin?.author === journal.author);
+    const out: string[] = [];
+    // Labels of level lines all sit at the chart's right edge, so only their prices keep them apart.
+    const lines = mine.filter((d) => d.type === 'hline').sort((a, b) => a.anchors[0]!.price - b.anchors[0]!.price);
+    lines.slice(1).forEach((b, i) => {
+        const a = lines[i]!;
+        if (b.anchors[0]!.price - a.anchors[0]!.price < span * 0.04) out.push(`${a.id} and ${b.id} are level lines so close that their labels overlap: draw one zone (box) instead.`);
+    });
+    for (const d of mine) {
+        if (!d.type.startsWith('fib')) continue;
+        const times = d.anchors.map((a) => a.time);
+        const prices = d.anchors.map((a) => a.price);
+        if (Math.max(...times) - Math.min(...times) < width * 0.08 || Math.max(...prices) - Math.min(...prices) < span * 0.3) {
+            out.push(`${d.id} is a Fibonacci tool on a leg so small that its labels cover the candles: use the last major leg, or remove it.`);
+        }
+    }
+    if (mine.length > 10) out.push(`You have ${mine.length} drawings on the chart. Keep the ones the conclusion rests on and remove the rest.`);
+    return out;
+}
 
 function mine({ journal }: ToolContext, id: string): SerializedDrawing {
     const doc = journal.owned(id);

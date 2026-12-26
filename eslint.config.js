@@ -48,4 +48,21 @@ export default tseslint.config(
             ],
         },
     },
+    // Its chat panel alone is drawn with the kit; the analyst itself runs without a page.
+    {
+        files: ['packages/vela-agent/src/panel/**/*.ts'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            regex: '^(?!\\.{1,2}/|@luxalgo/vela$|@luxalgo/vela/plugin$|@luxalgo/vela-ui/[a-z-]+$)',
+                            message: 'The analyst panel imports only its package, the public API and the kit.',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
 );

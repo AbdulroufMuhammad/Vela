@@ -20,6 +20,13 @@ export class RunJournal {
         readonly run: string,
     ) {}
 
+    /** How much of the chart is different because of this run. */
+    get changes(): number {
+        const here = new Set(this.chart.drawings.all().map((d) => d.id));
+        const placed = [...this.drawings].filter((id) => here.has(id)).length;
+        return placed + this.before.size + this.indicators.size + (this.market ? 1 : 0) + (this.style ? 1 : 0);
+    }
+
     origin(reason: string): DrawingOrigin {
         return { author: this.author, run: this.run, reason };
     }

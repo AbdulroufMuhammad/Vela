@@ -1,10 +1,10 @@
 export { analyze, analyzing, DEFAULT_LIMITS, type AnalysisRun, type AnalyzeOptions, type RunEvent, type RunLimits, type RunStatus } from './run';
 export { ToolError, type AgentTool, type Conclusion, type JsonSchema, type ToolContext } from './tools';
-export { deepseek, openAICompatible, type OpenAICompatibleOptions } from './models/openai';
+export { openAICompatible, type OpenAICompatibleOptions } from './models/openai';
 export { scriptedModel, type ScriptedTurn } from './models/scripted';
 export { ModelError, type ModelAdapter, type ModelErrorKind, type ModelMessage, type ModelReply, type ModelRequest, type ToolCall, type ToolSpec, type Usage } from './models/types';
-export { ChartControl, isImage, type ControlHost } from './control';
-export { CONTROL_GUIDE } from './prompt';
+export { ChartControl, isImage, type ControlHost, type Turn } from './control';
+export { ANALYST_PROMPT, CONTROL_GUIDE } from './prompt';
 export type { HttpOptions } from './models/http';
 export { marketState, type MarketState, type Regime } from './market/state';
 export { levels, swings, type Level, type Swing } from './market/measure';

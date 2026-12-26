@@ -1,6 +1,6 @@
 // Milestone 2.3: the provider's protocol, spoken over real HTTP to a local server.
 import { afterEach, describe, expect, it } from 'vitest';
-import { deepseek, ModelError, type ModelAdapter, type ModelMessage, type ModelRequest } from '../src';
+import { ModelError, openAICompatible, type OpenAICompatibleOptions, type ModelAdapter, type ModelMessage, type ModelRequest } from '../src';
 // @ts-expect-error -- a test helper, plain JavaScript
 import { closeProvider, provider, stream } from './provider.mjs';
 
@@ -13,6 +13,8 @@ interface Res {
 }
 
 afterEach(closeProvider);
+
+const make = (o: Omit<OpenAICompatibleOptions, 'model'>): ModelAdapter => openAICompatible({ model: 'some-model', body: { reasoning_effort: 'low' }, ...o });
 
 const events = (list: unknown[], eol = '\n'): string => list.map((e) => `data: ${typeof e === 'string' ? e : JSON.stringify(e)}${eol}${eol}`).join('');
 const failWith = (status: number, body: unknown = { error: { message: `said ${status}` } }, headers = {}) => (res: Res) => res.writeHead(status, headers).end(JSON.stringify(body));
@@ -41,12 +43,12 @@ const CHAT = [
     '[DONE]',
 ];
 
-describe('chat completions (DeepSeek)', () => {
+describe('chat completions', () => {
     it.each([1, 7, 1e9])('reads an answer sent in pieces of %d bytes', async (size) => {
         const { url, seen } = await provider(stream(`: keep-alive\r\n\r\n${events(CHAT, '\r\n')}`, size));
         const text: string[] = [];
         const reasoning: string[] = [];
-        const reply = await ask(deepseek({ baseUrl: url, apiKey: 'k-1' }), undefined, { onText: (t) => text.push(t), onReasoning: (t) => reasoning.push(t) });
+        const reply = await ask(make({ baseUrl: url, apiKey: 'k-1' }), undefined, { onText: (t) => text.push(t), onReasoning: (t) => reasoning.push(t) });
         expect(reply).toMatchObject({
             stop: 'tools',
             usage: { input: 100, cached: 64, output: 20 },
@@ -56,7 +58,7 @@ describe('chat completions (DeepSeek)', () => {
         expect(reasoning.join('')).toBe('Thinking é');
         expect(seen[0]).toMatchObject({ url: '/chat/completions', headers: { authorization: 'Bearer k-1' } });
         expect(seen[0]!.body).toMatchObject({
-            model: 'deepseek-flash',
+            model: 'some-model',
             stream: true,
             stream_options: { include_usage: true },
             reasoning_effort: 'low',
@@ -66,9 +68,9 @@ describe('chat completions (DeepSeek)', () => {
         expect(seen[0]!.body).not.toHaveProperty('tool_choice'); // refused while the model thinks
     });
 
-    it('sends its reasoning back with the tool results, as DeepSeek demands', async () => {
+    it('sends its reasoning back with the tool results, as some providers demand', async () => {
         const { url, seen } = await provider(stream(events(CHAT)), stream(events([delta({ content: 'Done' }, 'stop')])));
-        const model = deepseek({ baseUrl: url });
+        const model = make({ baseUrl: url });
         const first = await ask(model);
         const second = await ask(model, [{ role: 'user', text: 'Go' }, first.message, { role: 'tool', callId: 'a', name: 'draw', text: '{"ok":1}' }, { role: 'tool', callId: 'b', name: 'draw', text: '{}' }]);
         expect(second).toMatchObject({ stop: 'end', message: { text: 'Done', calls: [] } });
@@ -90,11 +92,10 @@ describe('chat completions (DeepSeek)', () => {
 
     it('says when the answer was cut off by its length', async () => {
         const { url } = await provider(stream(events([delta({ content: 'Half' }, 'length')])));
-        expect((await ask(deepseek({ baseUrl: url }))).stop).toBe('length');
+        expect((await ask(make({ baseUrl: url }))).stop).toBe('length');
     });
 });
 
-const make = deepseek;
 const good = events([delta({ content: 'ok' }, 'stop')]);
 const half = events([delta({ content: 'par' })]);
 

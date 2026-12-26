@@ -1,6 +1,8 @@
 // The MCP address of the playground: Claude Code connects to http://localhost:5190/mcp and works on
 // the chart of the open agent.html page. The page runs the calls; this end only speaks the protocol
 // and passes them on.
+import { randomUUID } from 'node:crypto';
+
 const PAGE = '/agent.html';
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const CALL_MS = 100_000;
@@ -31,8 +33,12 @@ export async function answer(message, { guide, specs, call }) {
  */
 export function isLocal(req) {
     const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
-    const from = String(req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
-    return req.headers.origin === undefined && ['localhost', '127.0.0.1', '[::1]'].includes(host) && (from === '::1' || from.startsWith('127.'));
+    return req.headers.origin === undefined && ['localhost', '127.0.0.1', '[::1]'].includes(host) && isLoopback(req.socket?.remoteAddress);
+}
+
+export function isLoopback(address) {
+    const from = String(address ?? '').replace(/^::ffff:/, '');
+    return from === '::1' || from.startsWith('127.');
 }
 
 async function bodyOf(req) {
@@ -42,9 +48,20 @@ async function bodyOf(req) {
 }
 
 export function velaMcp() {
+    /** The pages whose own analyst is at work, by the pass in its address. */
+    const passes = new Map();
     return {
         name: 'vela-mcp',
         apply: 'serve',
+        api: {
+            /** An address suffix (`?page=…`) that reaches this page, whichever one was opened last. */
+            admit(client) {
+                const pass = randomUUID();
+                passes.set(pass, client);
+                return pass;
+            },
+            dismiss: (pass) => void passes.delete(pass),
+        },
         configureServer(server) {
             let page = null;
             let ids = 0;
@@ -59,20 +76,21 @@ export function velaMcp() {
             });
             server.ws.on('vela:result', ({ id, out }) => waiting.get(id)?.done(out, id));
 
-            const call = (name, args) =>
+            const call = (pass, name, args) =>
                 new Promise((resolve) => {
-                    if (!page) return resolve({ ok: false, error: `No chart is open. Ask the user to open http://localhost:${server.config.server.port}${PAGE} in a browser, or open it in one you control.` });
+                    const to = pass ? passes.get(pass) : page;
+                    if (!to) return resolve({ ok: false, error: `No chart is open. Ask the user to open http://localhost:${server.config.server.port}${PAGE} in a browser, or open it in one you control.` });
                     const timer = setTimeout(() => waiting.get(id)?.done({ ok: false, error: `${name} got no answer from the page.` }, id), CALL_MS);
                     const id = (ids += 1);
                     waiting.set(id, {
-                        client: page,
+                        client: to,
                         done(out, key) {
                             clearTimeout(timer);
                             waiting.delete(key);
                             resolve(out);
                         },
                     });
-                    page.send('vela:call', { id, name, args });
+                    to.send('vela:call', { id, name, args, own: Boolean(pass) });
                 });
 
             server.middlewares.use('/mcp', async (req, res) => {
@@ -84,9 +102,10 @@ export function velaMcp() {
                 if (req.method !== 'POST') return send(405);
                 try {
                     const message = await bodyOf(req);
+                    const pass = new URL(req.url, 'http://localhost').searchParams.get('page');
                     // From source, so that the list is the page's own, and is there before a page is.
                     const { ChartControl, CONTROL_GUIDE } = await server.ssrLoadModule('/@fs' + new URL('../packages/vela-agent/src/index.ts', import.meta.url).pathname);
-                    const reply = await answer(message, { guide: CONTROL_GUIDE, specs: new ChartControl({ chart: () => null }).specs(), call });
+                    const reply = await answer(message, { guide: CONTROL_GUIDE, specs: new ChartControl({ chart: () => null }).specs(), call: (name, args) => call(pass, name, args) });
                     if (reply) send(200, reply);
                     else send(202);
                 } catch (err) {

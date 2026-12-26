@@ -1,29 +1,22 @@
 // @vitest-environment jsdom
-// Milestone 2.7: another agent drives the chart and the analyst.
+// Milestone 2.7: another agent drives the chart.
 import { describe, expect, it, vi } from 'vitest';
 import type { Vela } from '@luxalgo/vela';
-import { analyze, ChartControl, scriptedModel, type AnalysisRun, type ControlHost, type ScriptedTurn } from '../src';
+import { ChartControl, type ControlHost } from '../src';
 // @ts-expect-error -- the playground's server end, plain JavaScript
 import { answer, isLocal } from '../../../scripts/vela-mcp.mjs';
 import { chartOf, HOUR, T0 } from './harness';
 
-const FINISH = { name: 'finish', args: { bias: 'neutral', confidence: 0.5, summary: 's', invalidation: 'i' } };
 const line = (price: number) => ({ drawings: [{ type: 'hline', points: [{ price }], reason: 'r' }] });
 
 /** Calls a tool and returns its value, or its error as text: what the other agent reads. */
-function control(chart: Vela | null, turn: (i: number) => ScriptedTurn | Promise<ScriptedTurn> = () => ({ calls: [FINISH] }), over: Partial<ControlHost> = {}) {
-    let run: AnalysisRun | null = null;
-    const c = new ChartControl({
-        chart: () => chart,
-        analyze: (task) => (run = analyze({ chart: chart!, task, model: scriptedModel((_m, i) => turn(i)) })),
-        analysis: () => run,
-        waitMs: 40,
-        ...over,
-    });
-    return async (name: string, args: unknown = {}): Promise<unknown> => {
+function control(chart: Vela | null, over: Partial<ControlHost> = {}) {
+    const c = new ChartControl({ chart: () => chart, ...over });
+    const use = async (name: string, args: unknown = {}): Promise<unknown> => {
         const out = await c.call(name, JSON.stringify(args));
         return out.ok ? out.value : out.error;
     };
+    return Object.assign(use, { begin: () => c.begin() });
 }
 
 describe('driving the chart', () => {
@@ -37,7 +30,7 @@ describe('driving the chart', () => {
         await use('add_indicator', { type: 'rsi' });
         expect(chart.drawings.all()).toHaveLength(3);
         expect(await use('remove_drawings', { ids: [user] })).toContain("the user's");
-        expect(await use('discard_changes', { of: 'mine' })).toEqual({ discarded: 'mine' });
+        expect(await use('discard_changes')).toEqual({ discarded: true });
         expect(chart.drawings.all().map((d) => d.anchors[0]!.price)).toEqual([120, 150]);
         expect(chart.indicators()).toEqual([]);
     });
@@ -45,7 +38,7 @@ describe('driving the chart', () => {
     it('reports each call to the host, and says so when there is no chart', async () => {
         const onEvent = vi.fn();
         expect(await control(null)('get_market')).toContain('no chart yet');
-        await control(await chartOf(), undefined, { onEvent })('get_market');
+        await control(await chartOf(), { onEvent })('get_market');
         expect(onEvent.mock.calls.map(([e]) => [e.type, e.name, e.ok])).toEqual([
             ['call', 'get_market', undefined],
             ['result', 'get_market', true],
@@ -53,34 +46,41 @@ describe('driving the chart', () => {
     });
 });
 
-describe('driving the analyst', () => {
-    it('starts it, corrects what it drew, and discards it', async () => {
+describe('turns', () => {
+    it('each one is taken back on its own, down to what it changed of an earlier one', async () => {
         const chart = await chartOf();
-        const use = control(chart, (i) => ({ calls: [i === 0 ? { name: 'draw', args: line(150) } : FINISH] }), { waitMs: 5000 });
-        expect(await use('check_analysis')).toContain('start_analysis');
-        expect(await use('start_analysis', { task: 'x' })).toMatchObject({ status: 'completed', conclusion: { bias: 'neutral' }, steps_so_far: ['draw', 'finish'] });
-        const { id } = chart.drawings.all()[0]!;
-        expect(await use('update_drawing', { id, points: [{ price: 155 }] })).toMatchObject({ id });
-        expect(chart.drawings.all()[0]!.anchors[0]!.price).toBe(155);
-        await use('discard_changes', { of: 'analysis' });
-        expect(chart.drawings.all()).toEqual([]);
+        const use = control(chart);
+        const prices = () => chart.drawings.all().map((d) => d.anchors[0]!.price);
+        const first = use.begin();
+        expect(first.changes()).toBe(0);
+        await use('draw', line(150));
+        const second = use.begin();
+        await use('update_drawing', { id: chart.drawings.all()[0]!.id, points: [{ price: 155 }] });
+        await use('draw', line(160));
+        await use('add_indicator', { type: 'rsi' });
+        expect([first.changes(), second.changes()]).toEqual([1, 3]);
+        await second.discard();
+        expect(prices()).toEqual([150]);
+        expect(chart.indicators()).toEqual([]);
+        expect([first.changes(), second.changes()]).toEqual([1, 0]);
+        await first.discard();
+        expect(prices()).toEqual([]);
     });
 
-    it('answers "running" when it takes long, keeps its hands off meanwhile, and can stop it', async () => {
+    it('while the host is busy, reads and changes nothing', async () => {
         const chart = await chartOf();
-        const use = control(chart, () => new Promise((r) => setTimeout(() => r({ calls: [FINISH] }), 400)));
-        expect(await use('start_analysis')).toMatchObject({ status: 'running' });
-        expect(await use('draw', line(150))).toContain('An analysis is running');
-        expect(await use('start_analysis')).toContain('An analysis is running');
+        let busy: string | null = 'The analyst is at work.';
+        const use = control(chart, { busy: () => busy });
+        expect(await use('draw', line(150))).toBe(busy);
         expect(await use('get_market')).toMatchObject({ symbol: 'AAA' });
-        expect(await use('stop_analysis')).toMatchObject({ status: 'stopped' });
-        await vi.waitFor(async () => expect(await use('draw', line(150))).toHaveProperty('drawings'));
+        busy = null;
+        expect(await use('draw', line(150))).toHaveProperty('drawings');
     });
 });
 
 describe('the MCP address', () => {
     const call = vi.fn();
-    const host = { guide: 'G', specs: new ChartControl({ chart: () => null } as unknown as ControlHost).specs(), call };
+    const host = { guide: 'G', specs: new ChartControl({ chart: () => null }).specs(), call };
     const ask = async (method: string, params?: unknown) => (await answer({ jsonrpc: '2.0', id: 7, method, params }, host)) as { result?: unknown; error?: unknown };
 
     it('shakes hands and lists every tool with its schema', async () => {
@@ -88,7 +88,7 @@ describe('the MCP address', () => {
         expect((await ask('initialize', { protocolVersion: '1999-01-01' })).result).toMatchObject({ protocolVersion: '2025-11-25' });
         expect(await answer({ jsonrpc: '2.0', method: 'notifications/initialized' }, host)).toBeNull();
         const { tools } = (await ask('tools/list')).result as { tools: Array<{ name: string; inputSchema: { type: string } }> };
-        expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(['draw', 'screenshot', 'start_analysis']));
+        expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(['draw', 'screenshot', 'read_timeframes']));
         expect(tools.every((t) => t.inputSchema.type === 'object')).toBe(true);
         expect((await ask('nope')).error).toMatchObject({ code: -32601 });
     });

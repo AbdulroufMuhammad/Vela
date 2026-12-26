@@ -6,112 +6,16 @@
         <title>Vela — AI analyst playground</title>
         <style>
             html,
-            body {
+            body,
+            #workspace {
                 margin: 0;
                 height: 100%;
                 background: #131722;
-                color: #d1d4dc;
-                font: 13px/1.5 -apple-system, system-ui, sans-serif;
-            }
-            body {
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) 360px;
-            }
-            #workspace {
-                height: 100vh;
-                min-width: 0;
-            }
-            aside {
-                display: flex;
-                flex-direction: column;
-                gap: 8px;
-                height: 100vh;
-                box-sizing: border-box;
-                padding: 12px;
-                border-left: 1px solid #2a2e39;
-            }
-            aside label:not([hidden]) {
-                display: grid;
-                gap: 3px;
-                color: #868a96;
-                font-size: 12px;
-            }
-            aside :is(input, select, textarea, button) {
-                font: inherit;
-                color: #d1d4dc;
-                background: #1e222d;
-                border: 1px solid #363a45;
-                border-radius: 4px;
-                padding: 6px 8px;
-            }
-            aside button {
-                flex: 1;
-                cursor: pointer;
-            }
-            aside button:disabled {
-                opacity: 0.4;
-                cursor: default;
-            }
-            aside #run {
-                background: #2962ff;
-                border-color: #2962ff;
-                color: #fff;
-            }
-            .row {
-                display: flex;
-                gap: 6px;
-            }
-            #bridge {
-                color: #26a69a;
-                font-size: 12px;
-            }
-            #log {
-                flex: 1;
-                overflow: auto;
-                white-space: pre-wrap;
-                overflow-wrap: anywhere;
-                border-top: 1px solid #2a2e39;
-                padding-top: 8px;
-            }
-            #log .call {
-                color: #868a96;
-                font-family: ui-monospace, monospace;
-                font-size: 11px;
-            }
-            #log .bad {
-                color: #ef5350;
-            }
-            #log .end {
-                margin-top: 8px;
-                padding: 8px;
-                border-radius: 4px;
-                background: #1e222d;
             }
         </style>
     </head>
     <body>
         <div id="workspace"></div>
-        <aside>
-            <label
-                >Model
-                <select id="model">
-                    <option value="demo">Simulated analyst (no key, no cost)</option>
-                    <option value="deepseek-flash">DeepSeek flash</option>
-                </select>
-            </label>
-            <label id="key-row" hidden>
-                API key (kept in this tab only, sent to the provider only)
-                <input id="key" type="password" autocomplete="off" spellcheck="false" />
-            </label>
-            <label
-                >Task
-                <textarea id="task" rows="2">Analyze the market on the chart.</textarea>
-            </label>
-            <div id="bridge" hidden></div>
-            <div class="row"><button id="run">Analyze</button><button id="stop" disabled>Stop</button></div>
-            <div class="row"><button id="keep" disabled>Keep</button><button id="discard" disabled>Discard</button></div>
-            <div id="log" aria-live="polite"></div>
-        </aside>
         <script type="module" src="./agent.ts"></script>
     </body>
 </html>

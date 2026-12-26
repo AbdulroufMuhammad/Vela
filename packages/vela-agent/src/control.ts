@@ -1,22 +1,26 @@
-// The chart in the hands of an agent that has its own loop, Claude Code for one: the analyst's
-// tools, a picture of the chart, and the analyst itself to start, follow and stop.
+// The chart in the hands of an agent that has its own loop, Claude for one: the analyst's tools, a
+// picture of the chart, and a journal that takes back what the agent did.
 import type { Vela } from '@luxalgo/vela';
 import { ANALYST, RunJournal } from './journal';
-import { analyzing, type AnalysisRun, type RunEvent } from './run';
+import { analyzing, type RunEvent } from './run';
 import { analystTools, callTool, ToolError, type AgentTool, type ToolOutcome } from './tools';
 import type { ToolSpec } from './models/types';
 
 export interface ControlHost {
     /** The chart to work on now, or null while there is none. */
     chart(): Vela | null;
-    /** Start the analyst, the way the host's own button does. */
-    analyze(task: string | undefined): AnalysisRun;
-    /** The analysis started last, by the host or from here. */
-    analysis(): AnalysisRun | null;
+    /** Why the agent may not change the chart now, or null when it may. */
+    busy?(): string | null;
     /** Each call and its result, for the host to show. */
     onEvent?(event: Extract<RunEvent, { type: 'call' | 'result' }>): void;
-    /** How long a call may wait for an analysis to end, in ms: under the caller's own time limit. */
-    waitMs?: number;
+}
+
+/** What the agent changes from `begin()` to the next one. */
+export interface Turn {
+    /** Drawings it placed that are still there, and other changes to the chart. */
+    changes(): number;
+    /** Put the chart back as it was before the turn. The user's work stays. */
+    discard(): Promise<void>;
 }
 
 const LIMITS = { drawings: 200, indicators: 20 };
@@ -50,8 +54,17 @@ export class ChartControl {
         if (!chart) return { ok: false, error: 'The page has no chart yet. Try again in a moment.' };
         const tool = this.tools.get(name);
         // Two agents drawing and switching markets at once would each work from what the other undid.
-        if (tool?.writes && analyzing(chart)) return { ok: false, error: 'An analysis is running on this chart. Wait for it with check_analysis, or end it with stop_analysis.' };
+        const busy = this.host.busy?.() ?? (analyzing(chart) ? 'An analysis is running on this chart. Try again when it is done.' : null);
+        if (tool?.writes && busy) return { ok: false, error: busy };
         return callTool(tool, name, json, { chart, journal: this.journalOf(chart), signal: new AbortController().signal, limits: LIMITS });
+    }
+
+    /** Start a new turn: the changes from here on are taken back together, apart from earlier ones. */
+    begin(): Turn {
+        this.journal = null;
+        const chart = this.host.chart();
+        const journal = chart && this.journalOf(chart);
+        return { changes: () => journal?.changes ?? 0, discard: () => journal?.discard() ?? Promise.resolve() };
     }
 
     private journalOf(chart: Vela): RunJournal {
@@ -60,17 +73,6 @@ export class ChartControl {
     }
 
     private ownTools(): AgentTool[] {
-        const wait = async (run: AnalysisRun): Promise<unknown> => {
-            let timer: ReturnType<typeof setTimeout> | undefined;
-            await Promise.race([run.done, new Promise((r) => (timer = setTimeout(r, this.host.waitMs ?? 45_000)))]);
-            clearTimeout(timer);
-            return report(run);
-        };
-        const current = (): AnalysisRun => {
-            const run = this.host.analysis();
-            if (!run) throw new ToolError('No analysis was started yet. Start one with start_analysis.');
-            return run;
-        };
         return [
             {
                 name: 'screenshot',
@@ -83,41 +85,14 @@ export class ChartControl {
                 },
             },
             {
-                name: 'start_analysis',
-                description:
-                    'Hands the chart to the built-in AI analyst (its own model, its own cost), which studies the market, draws, and concludes. Returns its conclusion, or status "running" when it needs longer: then call check_analysis.',
-                writes: true,
-                parameters: { type: 'object', properties: { task: { type: 'string', description: 'What to analyze, in plain words. Default: the market on the chart.' } } },
-                run: (args: { task?: string }) => wait(this.host.analyze(args.task)),
-            },
-            {
-                name: 'check_analysis',
-                description: 'Waits for the running analysis and returns where it stands, or how the last one ended.',
-                parameters: { type: 'object', properties: {} },
-                run: () => wait(current()),
-            },
-            {
-                name: 'stop_analysis',
-                description: 'Stops the running analysis. What it drew so far stays; discard_changes takes it back.',
-                parameters: { type: 'object', properties: {} },
-                run: () => {
-                    const run = current();
-                    run.stop();
-                    return wait(run);
-                },
-            },
-            {
                 name: 'discard_changes',
-                description: 'Takes back everything done to the chart, by your own calls since the last keep_changes ("mine") or by the last analysis ("analysis"). The user\'s work stays.',
+                description: "Takes back everything your calls did to the chart since the last keep_changes. The user's work stays.",
                 writes: true,
-                parameters: { type: 'object', properties: { of: { type: 'string', enum: ['mine', 'analysis'] } }, required: ['of'] },
-                run: async (args: { of: 'mine' | 'analysis' }, { journal }) => {
-                    if (args.of === 'analysis') await current().discard();
-                    else {
-                        await journal.discard();
-                        this.journal = null;
-                    }
-                    return { discarded: args.of };
+                parameters: { type: 'object', properties: {} },
+                run: async (_args, { journal }) => {
+                    await journal.discard();
+                    this.journal = null;
+                    return { discarded: true };
                 },
             },
             {
@@ -137,18 +112,4 @@ export class ChartControl {
 /** A tool's answer that is a picture, as a `data:` URL. */
 export function isImage(value: unknown): value is { image: string } {
     return typeof value === 'object' && value !== null && typeof (value as { image?: unknown }).image === 'string';
-}
-
-function report(run: AnalysisRun): unknown {
-    const steps = run.messages.flatMap((m) => (m.role === 'assistant' ? m.calls.map((c) => c.name) : []));
-    const { input, output } = run.usage;
-    return {
-        status: run.status,
-        ...(run.note ? { note: run.note } : {}),
-        model: run.model,
-        conclusion: run.conclusion,
-        drawing_ids: run.drawings,
-        steps_so_far: steps,
-        tokens: { input, output },
-    };
 }

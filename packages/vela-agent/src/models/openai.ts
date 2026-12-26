@@ -1,4 +1,4 @@
-// The chat-completions protocol most providers speak, DeepSeek among them.
+// The chat-completions protocol most providers speak.
 import { cutOff, keyOf, parseEvent, streamError, streamJson, type HttpOptions } from './http';
 import type { ModelAdapter, ModelMessage, ModelReply, ToolCall, Usage } from './types';
 
@@ -106,10 +106,4 @@ function toWire(m: ModelMessage): unknown {
         ...(m.native?.by === BY ? { reasoning_content: m.native.data } : {}),
         ...(m.calls.length ? { tool_calls: m.calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments || '{}' } })) } : {}),
     };
-}
-
-/** DeepSeek's flash model. `effort` sets how long it thinks first; `none` answers at once. */
-export function deepseek(options: Omit<HttpOptions, 'body'> & { baseUrl?: string; effort?: 'none' | 'low' | 'high' | 'max' } = {}): ModelAdapter {
-    const { baseUrl = 'https://api.deepseek.com', effort = 'low', ...rest } = options;
-    return openAICompatible({ ...rest, model: 'deepseek-flash', baseUrl, body: { reasoning_effort: effort } });
 }
