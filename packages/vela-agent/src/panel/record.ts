@@ -3,7 +3,7 @@ import { createBadge } from '@luxalgo/vela-ui/badge';
 import { createEmpty } from '@luxalgo/vela-ui/empty';
 import { h } from '@luxalgo/vela-ui/h';
 import { createTabs } from '@luxalgo/vela-ui/tabs';
-import { HORIZON, likely, MOVE_ATR, stats, type Call, type TrackRecord } from '../record';
+import { HORIZON, likely, MOVE_ATR, stats, strategyOf, type Call, type TrackRecord } from '../record';
 import { timeframeName } from './steps';
 
 /** Fewer results than this say more about luck than about the analyst. */
@@ -48,7 +48,7 @@ export function recordView(record: TrackRecord): { el: HTMLElement; destroy(): v
             list.replaceChildren(createEmpty({ icon: 'clock', title: 'No calls yet', description: 'Each analysis that ends with a conclusion is kept here and scored by what the market does next.' }).el);
             return;
         }
-        list.replaceChildren(figures(calls), ...makers(calls), rules(), h('ul', {}, ...calls.map((c) => h('li', {}, row(c, record)))));
+        list.replaceChildren(figures(calls), ...compared(calls, (c) => c.by), ...compared(calls.filter((c) => c.strategy), strategyOf), rules(), h('ul', {}, ...calls.map((c) => h('li', {}, row(c, record)))));
     }
 
     const stop = record.listen(draw);
@@ -82,16 +82,16 @@ function figures(calls: readonly Call[]): HTMLElement {
     return h('div', {}, el, h('div', { slot: 'analyst-note', text: note }));
 }
 
-/** Each maker on its own line, once there is more than one to compare. */
-function makers(calls: readonly Call[]): HTMLElement[] {
-    const names = [...new Set(calls.map((c) => c.by))];
+/** Each maker, or strategy, on its own line, once there is more than one to compare. */
+function compared(calls: readonly Call[], of: (c: Call) => string): HTMLElement[] {
+    const names = [...new Set(calls.map(of))];
     if (names.length < 2) return [];
     return [
         h(
             'div',
             { slot: 'analyst-makers' },
             ...names.flatMap((name) => {
-                const s = stats(calls.filter((c) => c.by === name));
+                const s = stats(calls.filter((c) => of(c) === name));
                 return [h('span', { text: name }), h('span', { text: s.judged ? `${s.right} of ${s.judged} right` : `${s.calls} open` }), h('span', { text: s.trades ? signed(s.r) : '' })];
             }),
         ),
@@ -125,7 +125,7 @@ function row(c: Call, record: TrackRecord): HTMLElement {
     if (c.idea) {
         const ratio = Math.abs(c.idea.target - c.idea.entry) / Math.abs(c.idea.entry - c.idea.stop);
         const s = idea?.state ?? 'waiting';
-        lines.push(h('span', { text: `${c.idea.direction === 'long' ? 'Long' : 'Short'}, ${ratio.toFixed(1)} to 1: ${IDEA[s]}${idea && 'r' in idea ? `, ${signed(idea.r)}` : ''}` }));
+        lines.push(h('span', { text: `${c.strategy ? `${strategyOf(c)}, ${c.idea.direction}` : c.idea.direction === 'long' ? 'Long' : 'Short'}, ${ratio.toFixed(1)} to 1: ${IDEA[s]}${idea && 'r' in idea ? `, ${signed(idea.r)}` : ''}` }));
     }
     return h('button', { attrs: { type: 'button', title: c.summary }, on: { click: () => void record.show(c) } }, ...lines);
 }

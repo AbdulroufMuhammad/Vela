@@ -10,8 +10,20 @@ export interface Conclusion {
     /** What would prove the analysis wrong. */
     invalidation: string;
     levels: Array<{ price: number; role: 'support' | 'resistance'; note?: string }>;
+    /** How the market is traded here, and what speaks for it: chosen or made for this market. */
+    strategy?: { name: string; evidence: string };
+    /** What to do when the market takes the other way. */
+    other_path?: { when: string; then: string };
     /** A trade idea, when there is one. Nothing is ever ordered. */
-    idea?: { direction: 'long' | 'short'; entry: number; stop: number; target: number; reason: string };
+    idea?: {
+        direction: 'long' | 'short';
+        entry: number;
+        stop: number;
+        target: number;
+        reason: string;
+        /** Off until a candle of the chart's timeframe closes there. */
+        after_close?: { side: 'above' | 'below'; price: number };
+    };
 }
 
 export const finish: AgentTool = {
@@ -34,6 +46,21 @@ export const finish: AgentTool = {
                     required: ['price', 'role'],
                 },
             },
+            strategy: {
+                type: 'object',
+                description: 'The strategy that fits this market now, also when it has no setup yet. Needed with an idea.',
+                properties: {
+                    name: { type: 'string', description: 'As find_strategies or your test_strategy names it, without long or short, such as "breakout retest"; "levels only" when no tested strategy stands behind it' },
+                    evidence: { type: 'string', description: 'One plain sentence: how it did in this kind of market, over how many trades, or that it is untested' },
+                },
+                required: ['name', 'evidence'],
+            },
+            other_path: {
+                type: 'object',
+                description: 'The setup for the path you think less likely',
+                properties: { when: { type: 'string', description: 'What must happen, with its price' }, then: { type: 'string', description: 'What to do then: entry, stop and target in one sentence' } },
+                required: ['when', 'then'],
+            },
             idea: {
                 type: 'object',
                 description: 'Only when the evidence supports one',
@@ -43,6 +70,12 @@ export const finish: AgentTool = {
                     stop: { type: 'number' },
                     target: { type: 'number' },
                     reason: { type: 'string' },
+                    after_close: {
+                        type: 'object',
+                        description: 'Only when the idea waits for a candle on the chart\'s timeframe to close beyond a price first, as a breakout retest does. Without it, the idea counts as entered the first time price touches the entry.',
+                        properties: { side: { type: 'string', enum: ['above', 'below'] }, price: { type: 'number' } },
+                        required: ['side', 'price'],
+                    },
                 },
                 required: ['direction', 'entry', 'stop', 'target', 'reason'],
             },
@@ -57,14 +90,15 @@ export const finish: AgentTool = {
             if ((idea.target - idea.entry) * sign <= 0) throw new ToolError(`idea: a ${idea.direction} needs its target ${sign > 0 ? 'above' : 'below'} the entry.`);
             const agrees = args.bias === 'neutral' || (args.bias === 'bullish') === sign > 0;
             if (!agrees) throw new ToolError(`idea: a ${idea.direction} contradicts a ${args.bias} bias.`);
+            if (!args.strategy) throw new ToolError('idea: say which strategy it follows, in strategy. Name it "levels only" when none was tested.');
         }
         const bars = loadedBars(ctx);
         const low = Math.min(...bars.map((b) => b.low));
         const high = Math.max(...bars.map((b) => b.high));
         const span = Math.max(high - low, high * 0.02) * 2;
-        const prices = [...(args.levels ?? []).map((l) => l.price), ...(idea ? [idea.entry, idea.stop, idea.target] : [])];
+        const prices = [...(args.levels ?? []).map((l) => l.price), ...(idea ? [idea.entry, idea.stop, idea.target, ...(idea.after_close ? [idea.after_close.price] : [])] : [])];
         const off = prices.find((p) => p < low - span || p > high + span);
         if (off !== undefined) throw new ToolError(`${off} is far off the chart, which spans ${low} to ${high}. Check the number.`);
-        return { bias: args.bias, confidence: args.confidence, summary: args.summary, invalidation: args.invalidation, levels: args.levels ?? [], ...(idea ? { idea } : {}) };
+        return { bias: args.bias, confidence: args.confidence, summary: args.summary, invalidation: args.invalidation, levels: args.levels ?? [], ...(args.strategy ? { strategy: args.strategy } : {}), ...(args.other_path ? { other_path: args.other_path } : {}), ...(idea ? { idea } : {}) };
     },
 };

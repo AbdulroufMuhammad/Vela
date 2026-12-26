@@ -1,6 +1,7 @@
 // Whether a call came true, by rules fixed before the outcome is known. A pure function of the
 // call and the candles after it. Where a candle leaves the order of events open, the call loses.
 import { timeframeToMs, type OHLCV } from '@luxalgo/vela';
+import { playOut } from '../market/trade';
 import type { Conclusion } from '../tools';
 
 /** How far price must go, in average candles (ATR) of the call's timeframe, to settle a direction. */
@@ -41,6 +42,12 @@ export interface Result {
     /** Absent for a neutral call, which claims nothing. */
     direction?: Direction;
     idea?: IdeaResult;
+}
+
+/** `Breakout retest`, however the model wrote it. */
+export function strategyOf(c: Call): string {
+    const name = (c.strategy?.name ?? '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/ (long|short)$/, '');
+    return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /** What is settled stays so: it has a time. */
@@ -85,36 +92,43 @@ function direction(call: Call, after: readonly OHLCV[], size: number): Direction
     return { state: 'open' };
 }
 
-function idea(call: Call, plan: NonNullable<Call['idea']>, after: readonly OHLCV[], size: number): IdeaResult {
-    const s = plan.direction === 'long' ? 1 : -1;
-    const risk = Math.abs(plan.entry - plan.stop);
-    let entered = Math.abs(call.price - plan.entry) <= AT_MARKET_ATR * call.atr ? plan.entry : null;
-    let count = counter(call.timeframe);
-    let before = call.price;
-    const reached = (price: number, line: number): boolean => (price - line) * s >= 0;
-    for (const b of after) {
-        const at = b.time + size;
-        const late = count(b.time) > HORIZON;
-        const [best, worst] = s > 0 ? [b.high, b.low] : [b.low, b.high];
-        let opened = true; // whether the whole candle came after the entry
-        if (entered === null) {
-            if (late || reached(b.open, plan.target)) return { state: 'missed', at: b.time };
-            if ((before - plan.entry) * (b.open - plan.entry) <= 0) entered = b.open;
-            else if (b.low <= plan.entry && b.high >= plan.entry) {
-                entered = plan.entry;
-                opened = false;
-            } else if (reached(best, plan.target) || !reached(worst, plan.stop)) return { state: 'missed', at };
-            before = b.close;
-            if (entered === null) continue;
-            count = counter(call.timeframe);
-            count(b.time);
-        } else if (late) return { state: 'expired', at: b.time, r: ((b.open - entered) * s) / risk };
-        // Opened past the stop, the trade ends at the price there was, not at the one it wanted.
-        if (opened && !reached(b.open, plan.stop)) return { state: 'stop', at, r: Math.min(-1, ((b.open - entered) * s) / risk) };
-        if (reached(plan.stop, worst)) return { state: 'stop', at, r: ((plan.stop - entered) * s) / risk };
-        if (opened && reached(best, plan.target)) return { state: 'target', at, r: ((plan.target - entered) * s) / risk };
+/**
+ * The first candle after the close an idea waits for, and that close. `null` while there is none.
+ * An index of -1: it did not come in time, or the market reached the stop or the target first; `price` is then the time.
+ */
+function trigger(call: Call, plan: { direction: 'long' | 'short'; stop: number; target: number }, first: { side: 'above' | 'below'; price: number }, after: readonly OHLCV[]): { index: number; price: number } | null {
+    const nth = counter(call.timeframe);
+    const ms = timeframeToMs(call.timeframe);
+    const [low, high] = plan.direction === 'long' ? [plan.stop, plan.target] : [plan.target, plan.stop];
+    for (let i = 0; i < after.length; i += 1) {
+        const b = after[i]!;
+        if (nth(b.time) > HORIZON) return { index: -1, price: b.time };
+        // A candle of the call's timeframe has closed once one of the next has opened.
+        const next = after[i + 1];
+        const closes = next !== undefined && Math.floor(next.time / ms) !== Math.floor(b.time / ms);
+        if (b.low <= low || b.high >= high) return { index: -1, price: b.time };
+        if (closes && (first.side === 'above' ? b.close > first.price : b.close < first.price)) return { index: i + 1, price: b.close };
     }
-    return { state: entered === null ? 'waiting' : 'running' };
+    return null;
+}
+
+function idea(call: Call, plan: NonNullable<Call['idea']>, after: readonly OHLCV[], size: number): IdeaResult {
+    const on = plan.after_close ? trigger(call, plan, plan.after_close, after) : { index: 0, price: call.price };
+    if (on === null) return { state: 'waiting' };
+    if (on.index < 0) return { state: 'missed', at: on.price };
+    const out = playOut(plan, after, on.index, {
+        price: on.price,
+        atMarket: Math.abs(on.price - plan.entry) <= AT_MARKET_ATR * call.atr,
+        wait: HORIZON,
+        hold: HORIZON,
+        count: () => {
+            const nth = counter(call.timeframe);
+            return (b) => nth(b.time);
+        },
+    });
+    if (!('index' in out)) return { state: out.state };
+    const at = after[out.index]!.time + (out.atOpen ? 0 : size);
+    return out.state === 'missed' ? { state: 'missed', at } : { state: out.state, at, r: out.r };
 }
 
 export interface Stats {

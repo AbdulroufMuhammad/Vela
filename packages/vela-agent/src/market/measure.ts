@@ -22,15 +22,19 @@ function trueRange(bars: readonly OHLCV[], i: number): number {
     return prev ? Math.max(b.high - b.low, Math.abs(b.high - prev.close), Math.abs(b.low - prev.close)) : b.high - b.low;
 }
 
-/** Wilder's ADX with its two directional lines, at the last bar; `null` without enough bars. */
-export function adx(bars: readonly OHLCV[], length = 14): { adx: number; plus: number; minus: number } | null {
-    if (bars.length < length * 2 + 1) return null;
+export interface Adx {
+    adx: number;
+    plus: number;
+    minus: number;
+}
+
+/** Wilder's ADX with its two directional lines, at every bar; `null` until enough bars are in. */
+export function adxSeries(bars: readonly OHLCV[], length = 14): Array<Adx | null> {
+    const out = new Array<Adx | null>(bars.length).fill(null);
     let tr = 0;
     let up = 0;
     let down = 0;
     let value = 0;
-    let plus = 0;
-    let minus = 0;
     for (let i = 1; i < bars.length; i += 1) {
         const b = bars[i]!;
         const p = bars[i - 1]!;
@@ -43,14 +47,17 @@ export function adx(bars: readonly OHLCV[], length = 14): { adx: number; plus: n
         up = up * keep + dmUp;
         down = down * keep + dmDown;
         if (i < length) continue;
-        plus = tr > 0 ? (100 * up) / tr : 0;
-        minus = tr > 0 ? (100 * down) / tr : 0;
+        const plus = tr > 0 ? (100 * up) / tr : 0;
+        const minus = tr > 0 ? (100 * down) / tr : 0;
         const dx = plus + minus > 0 ? (100 * Math.abs(plus - minus)) / (plus + minus) : 0;
         const n = i - length + 1;
         value = n <= length ? value + (dx - value) / n : (value * (length - 1) + dx) / length;
+        if (i >= length * 2) out[i] = { adx: value, plus, minus };
     }
-    return { adx: value, plus, minus };
+    return out;
 }
+
+export const adx = (bars: readonly OHLCV[], length = 14): Adx | null => adxSeries(bars, length)[bars.length - 1] ?? null;
 
 /** The least-squares line through `values`: its total rise and how much of the movement it explains. */
 export function regression(values: readonly number[]): { rise: number; r2: number } {

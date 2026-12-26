@@ -6,7 +6,7 @@ import { atrSeries } from '../market/measure';
 import type { Conclusion } from '../tools';
 import { HORIZON, score, settled, type Call } from './score';
 
-export { HORIZON, likely, MOVE_ATR, score, settled, stats, type Call, type Direction, type IdeaResult, type Result, type Stats } from './score';
+export { HORIZON, likely, MOVE_ATR, score, settled, stats, strategyOf, type Call, type Direction, type IdeaResult, type Result, type Stats } from './score';
 
 /** Where calls are kept. */
 export interface CallStore {

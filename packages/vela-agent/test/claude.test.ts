@@ -38,7 +38,7 @@ describe('what Claude is started with', () => {
 
     it('every tool its prompt names exists', () => {
         const known = new ChartControl({ chart: () => null }).tools;
-        const named = ANALYST_PROMPT.match(/\b[a-z]+_[a-z_]+\b/g)!.filter((n) => n !== 'hard_to_read');
+        const named = ANALYST_PROMPT.match(/\b[a-z]+_[a-z_]+\b/g)!.filter((n) => !['hard_to_read', 'after_close'].includes(n));
         expect(named.length).toBeGreaterThan(8);
         for (const n of named) expect([...known.keys()]).toContain(n);
         for (const n of ['draw', 'finish', 'screenshot']) expect([...known.keys()]).toContain(n);

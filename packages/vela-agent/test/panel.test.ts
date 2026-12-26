@@ -63,10 +63,10 @@ describe('an answer', () => {
         emit({ type: 'call', id: '2', name: 'mcp__vela__draw', args: { drawings: [{}, {}] } });
         emit({ type: 'result', id: '2', ok: false, text: 'Nothing was drawn.' });
         expect(all('ai-tool').map((t) => [t.querySelector("[data-slot='ai-tool-name']")!.textContent, t.dataset.status])).toEqual([['Market structure · 4h', 'completed'], ['Drawing · 2 objects', 'error']]);
-        finish({ ...DONE, idea: IDEA });
+        finish({ ...DONE, idea: { ...IDEA, after_close: { side: 'below', price: 505 } }, strategy: { name: 'range edge', evidence: 'Won 12 of 20.' }, other_path: { when: 'A close above 520', then: 'Buy the retest.' } });
         const card = all('analyst-card')[0]!;
         expect(card.dataset.bias).toBe('bearish');
-        for (const text of ['Bearish', '58% confident', 'BNBUSDT · 1D', 'short, 3.0 to 1', 'Above 520']) expect(card.textContent).toContain(text);
+        for (const text of ['Bearish', '58% confident', 'BNBUSDT · 1D', 'short, 3.0 to 1', 'Above 520', 'Only after a candle closes below 505', 'Strategy: range edge', 'Won 12 of 20.', 'If it goes the other way', 'A close above 520', 'Buy the retest.']) expect(card.textContent).toContain(text);
         expect([...card.querySelectorAll('[data-role]')].map((e) => e.textContent)).toEqual(['520.4', '435.1']);
         emit({ type: 'text', text: 'And **so** on.' });
         emit({ type: 'end', ok: true });

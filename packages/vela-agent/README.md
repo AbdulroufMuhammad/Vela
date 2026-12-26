@@ -51,6 +51,38 @@ separate sign-in, for Claude itself. `.mcp.json` declares the server; you sign i
 
 The panel then shows "News on" in green. It uses the same account's credits.
 
+## How it finds a strategy
+
+The analyst is not tied to one way of trading. For each analysis it chooses by what this market did:
+
+1. It measures the kind of market there is now.
+2. `find_strategies` runs ready-made strategies over up to 3,000 past candles, fees included: trend
+   pullback, breakout, squeeze breakout, breakout retest, range edge, sweep reversal, stretched return
+   and momentum candle, each long and short. It ranks them by their results in this kind of market.
+3. When none fits, the analyst writes its own rules and tests them with `test_strategy`. For example:
+   enter when `close > highest(20)[1]` and `atr_rank(100) < 25`, stop at `swing_low(3)`.
+4. It gives one setup for the path it expects, and says what to do if the market goes the other way.
+   An idea can wait for a candle to close beyond a price first.
+
+A rule sees only its candle and earlier ones, so a test cannot use hindsight. A strategy counts as
+`strong` only when its result beats what luck gives after that many tries.
+
+**What to expect.** We tested the picking on 30 crypto charts that were not used to build it, with
+0.1% costs, always on candles that came after the pick:
+
+| | Trades | Average result |
+| --- | --- | --- |
+| Every signal of every strategy | 29,781 | −0.05R |
+| Strategies the tool picked | 1,845 | +0.04R, ±0.04R |
+| Strategies the tool called losing | 5,695 | −0.09R |
+
+Picking is better than not picking, but these results do not prove a profit. No tool here predicts
+direction: the lean of similar past moments was right 15 times out of 28. The price ranges do hold:
+half of the outcomes fell in the range given for half of them, and 85% in the range given for 80%.
+`find_strategies` repeats the test of the picking on your market and tells the analyst the result.
+
+The track record adds up results by strategy too.
+
 ## See how its calls went
 
 Every analysis that ends with a conclusion is kept, with the price and the time it was made. The
@@ -120,6 +152,9 @@ definition, on any timeframe, without moving the chart:
 | `find_divergences` | Swings on which price and momentum disagree. |
 | `find_patterns` | Tops, bottoms, head and shoulders, triangles, wedges, channels, candle patterns. |
 | `find_confluence` | The prices where independent reasons meet, strongest first. |
+| `find_strategies` | Which of 16 ready-made strategies paid in this kind of market, and what each waits for now. |
+| `test_strategy` | How a strategy that the analyst writes itself did on this market's past. |
+| `market_outlook` | How far price may go, and the odds of touching a price. |
 | `test_idea` | Whether a trade idea's distances paid on this market's own past candles. |
 
 The rules it works under:
@@ -154,6 +189,10 @@ Indicators are Vela's built-in ones. No script runs.
 | 5.1 Track record | Every conclusion is kept, and each scoring rule gives the planted outcome; a replay hides later results. | `test/record.test.ts`, `test/record-file.test.ts` |
 | 5.2 The view | It shows every call, the sums, and how little a few results prove; a call opens on the chart. | `test/record.test.ts`, and the page in a browser |
 | 5.3 Claude reads it | It gets its results and last calls on the market, and speaks of them. | `test/record.test.ts`, and by hand |
+| 6.1 Strategies | Any rule is tested without hindsight, a planted edge is found, and chance is not called an edge. | `test/strategy.test.ts` |
+| 6.2 Outlook | It finds what followed similar moments, and its ranges hold on markets it was not built on. | `test/strategy.test.ts`, and on 30 real charts |
+| 6.3 Setup | A trade idea names its strategy and evidence, can wait for a close, and is scored that way. | `test/tools.test.ts`, `test/record.test.ts`, `test/panel.test.ts` |
+| 6.4 Live | Claude gives different markets different strategies. | `playground/agent.html`, by hand |
 
 ```sh
 npx vitest run packages/vela-agent test/twelve

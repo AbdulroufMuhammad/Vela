@@ -254,7 +254,9 @@ describe('finish', () => {
     it('takes a conclusion that holds together', async () => {
         const ctx = contextOf(await chartOf());
         const idea = { direction: 'long', entry: 178, stop: 172, target: 190, reason: 'r' };
-        expect(await ok(ctx, 'finish', { ...base, idea })).toEqual({ ...base, levels: [], idea });
+        expect(await refused(ctx, 'finish', { ...base, idea })).toContain('which strategy');
+        const plan = { strategy: { name: 'trend pullback', evidence: 'e' }, other_path: { when: 'w', then: 't' } };
+        expect(await ok(ctx, 'finish', { ...base, ...plan, idea })).toEqual({ ...base, ...plan, levels: [], idea });
         expect(await refused(ctx, 'finish', { ...base, idea: { ...idea, stop: 180 } })).toContain('stop below');
         expect(await refused(ctx, 'finish', { ...base, idea: { ...idea, target: 170 } })).toContain('target above');
         expect(await refused(ctx, 'finish', { ...base, bias: 'bearish', idea })).toContain('contradicts');

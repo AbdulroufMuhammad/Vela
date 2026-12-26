@@ -8,10 +8,15 @@ const METHOD = `How you analyze a market:
    - Turning: find_divergences, find_patterns, the change of character that confirms it.
    - Compression: find_patterns (triangles, wedges), volume drying up, the two prices that release it.
    Look for evidence against your first impression too. An empty result is information: do not force a pattern that no tool found.
-4. Weigh it. Independent reasons at one price count; five indicators saying the same thing count once. A pattern or a divergence alone is weak evidence.
-5. Draw the story, then look at it with screenshot and fix what reads badly.
-6. A trade idea only if one is there: check it with test_idea first, and drop it when the warnings are right. "No trade here, wait for X" is a good answer.
-7. Call finish once, with the conclusion.
+4. Choose how to trade it by evidence. You are not tied to one strategy: the market decides, and it changes.
+   - find_strategies shows which strategies paid in this kind of market, on this market's own past, and what each one waits for now. Prefer one that is supported and fits the structure you read.
+   - When none fits, or you see a behavior they do not cover, make your own with test_strategy: state why it should work first, then test it with two to four simple conditions. Change it at most three times. Rules bent until the past looks good fail on the next candle.
+   - Nobody knows where price will be. market_outlook gives the range it can reach and the odds of touching your entry, stop and target. Plan for both ways: the setup for the path you expect, and what to do if the other comes.
+   - A supported strategy without a signal now is a plan: name the trigger it waits for, with its price. When an idea needs a close beyond a price first, put that in its after_close, so that it is scored as you mean it. Past results are weak evidence even when they are good, so read whether picking by them has worked in this market, and keep the confidence near 0.5 unless structure, levels and the tests agree.
+5. Weigh it. Independent reasons at one price count; five indicators saying the same thing count once. A pattern or a divergence alone is weak evidence.
+6. Draw the story, then look at it with screenshot and fix what reads badly.
+7. A trade idea only if one is there: from the strategy's own entry, stop and target, moved to the real level next to them when there is one. Check it with test_idea first, and drop it when the warnings are right. "No trade here, wait for X" is a good answer.
+8. Call finish once, with the conclusion, the strategy and its evidence, and the other path.
 
 How you draw:
 - Four to eight drawings that carry the conclusion. Someone must understand it at a glance: where the market is, the zone that matters, what happens next, what proves it wrong.

@@ -80,6 +80,20 @@ describe('a trade idea', () => {
         expect(run(100, [94, 95, 93, 94])).toMatchObject({ state: 'stop', r: -1 }); // entered below its own stop
     });
 
+    it('that waits for a close is not entered before one of its own timeframe has closed there', () => {
+        const retest = { direction: 'short', entry: 98, stop: 101, target: 92, reason: 'R.', after_close: { side: 'below', price: 98 } } as const;
+        const over = { bias: 'bearish', idea: retest } as const;
+        // Below for 55 minutes, back above at the hour's close: nothing yet, though the entry was touched.
+        expect(scored(over, ...still(11, 97), 99, 99, 98, 99).idea).toEqual({ state: 'waiting' });
+        // The hour closes below, the next one comes back to the entry and falls to the target.
+        expect(scored(over, ...still(12, 97), 97, [97, 98, 97, 97.5]).idea).toEqual({ state: 'running' });
+        expect(scored(over, ...still(12, 97), 97, [97, 98, 97, 97.5], [97, 97, 92, 92]).idea).toEqual({ state: 'target', at: T0 + 15 * MIN5, r: 2 });
+        // The stop or the target first, or no such close in time: no trade.
+        expect(scored(over, 99, [99, 101, 99, 100], ...still(12, 97)).idea).toEqual({ state: 'missed', at: T0 + MIN5 });
+        expect(scored(over, 97, 92).idea).toEqual({ state: 'missed', at: T0 + MIN5 });
+        expect(scored(over, ...still(50 * 12 + 1, 99)).idea).toEqual({ state: 'missed', at: T0 + 50 * HOUR });
+    });
+
     it('is entered at once at the market price, and closed at the market when time runs out', () => {
         expect(scored({ idea: { ...long, entry: 100.05 } }, 101).idea).toEqual({ state: 'running' });
         expect(run(98, ...still(50 * 12 - 1, 99), 99)).toEqual({ state: 'expired', at: T0 + 50 * HOUR, r: 0.5 });
@@ -112,7 +126,7 @@ describe('the sums', () => {
 
 // ── On a real chart ─────────────────────────────────────────────────────
 
-const DOWN: Conclusion = { ...NOTHING, bias: 'bearish', idea: { direction: 'short', entry: 140, stop: 150, target: 110, reason: 'R.' } };
+const DOWN: Conclusion = { ...NOTHING, bias: 'bearish', strategy: { name: 'breakout retest', evidence: 'E.' }, idea: { direction: 'short', entry: 140, stop: 150, target: 110, reason: 'R.' } };
 /** 200 hours: up to 140 at hour 100, then down. */
 const peak = (step: number): OHLCV[] => candles((200 * HOUR) / step, (i) => 140 - Math.abs((i * step) / HOUR - 100) * 0.4, 0.5, step);
 const served = (): Record<string, OHLCV[]> => ({ 'AAA 60': peak(HOUR), 'AAA 5': peak(MIN5) });
@@ -235,6 +249,20 @@ describe('on a chart', () => {
         [...view.el.querySelectorAll<HTMLElement>("[role='tab']")].find((t) => t.textContent === 'Replay')!.click();
         await vi.waitFor(() => expect(rows()).toHaveLength(1));
         view.destroy();
+    });
+
+    it('compares the strategies, however they were spelled', async () => {
+        const chart = await chartOf(served());
+        const at = T0 + HOUR;
+        const made = (id: string, name: string, r: number): Call => callOf({ id, strategy: { name, evidence: 'E.' }, idea: long, result: { direction: { state: 'right', at }, idea: { state: r > 0 ? 'target' : 'stop', at, r } } });
+        const { record } = keeper(chart, [made('a', 'breakout retest', 3), made('b', 'Breakout  Retest long', -1), made('c', 'range edge', -1), callOf({ id: 'd' })]);
+        const view = recordView(record);
+        await record.update();
+        expect(view.el.querySelector("[data-slot='analyst-makers']")!.textContent).toBe('Breakout retest2 of 2 right+2.0RRange edge1 of 1 right−1.0R');
+        expect(view.el.querySelector('li')!.textContent).toContain('Breakout retest, long, 3.0 to 1: target hit, +3.0R');
+        view.destroy();
+        const out = await new ChartControl({ chart: () => chart, record: { keeper: record, by: () => 'Opus' } }).call('track_record', '{}');
+        expect((out as { value: any }).value.by_strategy).toEqual([{ strategy: 'Breakout retest', entered: 2, made_money: 1, total_r: 2 }, { strategy: 'Range edge', entered: 1, made_money: 0, total_r: -1 }]);
     });
 });
 

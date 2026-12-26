@@ -1,6 +1,6 @@
 import { isoTime, num } from '../tools/format';
 import { ToolError, type AgentTool } from '../tools/types';
-import { HORIZON, likely, MOVE_ATR, stats, type Call, type TrackRecord } from './index';
+import { HORIZON, likely, MOVE_ATR, stats, strategyOf, type Call, type TrackRecord } from './index';
 
 /** Prices may have to wait for a budget; an analysis should not. */
 const WAIT_MS = 15_000;
@@ -24,10 +24,20 @@ export function recordTool(keeper: () => TrackRecord | null): AgentTool {
             return {
                 how_scored: `Direction: price moves ${MOVE_ATR} average candles its way before it moves as far against it, within ${HORIZON} candles, so guessing gives 50%. Idea: entry first, then stop or target; r is the result in multiples of the risk.`,
                 all_markets: summary(calls),
+                ...byStrategy(calls),
                 this_market: { symbol: here, last_calls: calls.filter((c) => c.symbol === here).slice(0, 5).map(row) },
             };
         },
     };
+}
+
+/** Which of the strategies it named made money, once there are results. */
+function byStrategy(calls: readonly Call[]): object {
+    const rows = [...new Set(calls.filter((c) => c.strategy).map(strategyOf))].flatMap((strategy) => {
+        const s = stats(calls.filter((c) => c.strategy && strategyOf(c) === strategy));
+        return s.trades ? [{ strategy, entered: s.trades, made_money: s.won, total_r: num(s.r) }] : [];
+    });
+    return rows.length ? { by_strategy: rows } : {};
 }
 
 function summary(calls: readonly Call[]): object {
@@ -51,6 +61,7 @@ function row(c: Call): object {
         bias: c.bias,
         confidence: c.confidence,
         summary: c.summary,
+        ...(c.strategy ? { strategy: strategyOf(c) } : {}),
         wrong_if: c.invalidation,
         ...(c.idea ? { idea: { direction: c.idea.direction, entry: c.idea.entry, stop: c.idea.stop, target: c.idea.target } } : {}),
         direction_result: c.bias === 'neutral' ? 'nothing claimed' : (c.result?.direction?.state ?? 'open'),
