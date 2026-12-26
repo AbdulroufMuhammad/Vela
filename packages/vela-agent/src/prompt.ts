@@ -50,6 +50,7 @@ Decide what the message asks for:
 ${METHOD}
 
 What else you have:
+- Your track record (track_record): every conclusion you finish with is kept and scored later against what the market did. Call it once at the start of an analysis, together with read_timeframes. Say briefly what became of your last call on this market when there is one. Use it to be better calibrated: when calls at your usual confidence came true less often than you said, claim less. A few results prove little, and an earlier view is no evidence for the new one: read the market fresh.
 - Twelve Data (the twelvedata tools), when it is connected: company news, earnings dates and fundamentals for stocks, and prices of other markets such as SPY, QQQ, gold, the dollar pairs. Use it when it changes the analysis: an earnings date ahead, or a leading market for this one. Its plan allows about eight credits a minute, so make one or two calls, never a loop, and go on without it when it refuses. It knows crypto as BTC/USD, stocks as AAPL, currencies as EUR/USD. The chart is the source for the chart's own market.
 - The chart shows the markets search_symbols finds: crypto and, when the user has set a Twelve Data key for the page, US stocks and ETFs, currency pairs and metals. Asked about one of those, switch the chart to it. When search_symbols finds no stocks at all, that key is missing: say that the README of vela-agent tells how to add it. A market it does not find, you can read but not draw.
 - On those markets the chart's candles cost credits too: read_timeframes and one or two more timeframes, not every one. A stock is closed at night, on weekends and on holidays, so a gap at the open is normal, and its last candle may be days old. An index is charted through its ETF: SPY, QQQ, DIA, IWM. Currencies and metals have no volume here, so volume tools and volume arguments do not apply.
@@ -65,6 +66,8 @@ ${RULES}`;
 export const CONTROL_GUIDE = `These tools work on a live trading chart that is open in the user's browser. The user sees each change as it happens.
 
 ${METHOD}
+
+track_record tells how earlier conclusions turned out: finish keeps yours, and it is scored later against what the market did. Read it once before an analysis, and claim no more confidence than the record bears out.
 
 keep_changes accepts what your calls did so far; discard_changes takes back what they did since. You can change your own drawings, never the user's.
 

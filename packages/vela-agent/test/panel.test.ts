@@ -13,6 +13,7 @@ let slot: HTMLElement;
 let asked: Array<{ text: string; model: string; session?: string }>;
 let emit: (e: AnswerEvent) => void;
 const stop = vi.fn();
+const setTitle = vi.fn();
 const discard = vi.fn(() => Promise.resolve());
 let count = 0;
 let panel: ReturnType<typeof analystPanel>;
@@ -40,7 +41,7 @@ beforeEach(() => {
             },
         },
     });
-    panel.descriptor.mount({ host, symbol: 'BNBUSDT', timeframe: 'D' } as unknown as WidgetContext, body, { slot } as unknown as SidePanelHeader);
+    panel.descriptor.mount({ host, symbol: 'BNBUSDT', timeframe: 'D' } as unknown as WidgetContext, body, { slot, setTitle } as unknown as SidePanelHeader);
 });
 
 const all = (name: string): HTMLElement[] => [...body.querySelectorAll<HTMLElement>(`[data-slot='${name}']`)];

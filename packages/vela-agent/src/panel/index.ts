@@ -13,7 +13,9 @@ import { disposeWithin } from '@luxalgo/vela-ui/dispose';
 import { h } from '@luxalgo/vela-ui/h';
 import { iconEl } from '@luxalgo/vela-ui/icons';
 import type { Turn } from '../control';
+import type { TrackRecord } from '../record';
 import { Answer, type AnswerEvent } from './answer';
+import { recordView } from './record';
 import { timeframeName } from './steps';
 import { injectPanelStyles } from './styles';
 
@@ -32,6 +34,8 @@ export interface AnalystPanelOptions {
     onModel?(id: string): void;
     /** A new turn begins: what the analyst does to the chart from here on belongs to it. */
     begin(): Turn;
+    /** Past calls and how they went, as a second view of the panel. */
+    record?: TrackRecord;
 }
 
 export interface AnalystPanel {
@@ -121,11 +125,26 @@ function mountChat(ctx: WidgetContext, body: HTMLElement, header: SidePanelHeade
     body.append(root);
 
     const fresh = createButton({ icon: 'plus', label: 'New chat', size: 'icon-sm', variant: 'ghost', onClick: () => restart() });
-    header.slot.append(h('span', { style: 'flex:1' }), fresh.el);
+    const past = options.record && createButton({ icon: 'clock', label: 'Track record', size: 'icon-sm', variant: 'ghost', onClick: () => turnTo(!record) });
+    header.slot.append(h('span', { style: 'flex:1' }), ...(past ? [past.el] : []), fresh.el);
+    let record: ReturnType<typeof recordView> | null = null;
+
+    /** Show the track record in place of the chat, or the chat again. */
+    function turnTo(on: boolean): void {
+        if (!options.record || !past || on === Boolean(record)) return;
+        record?.destroy();
+        record = on ? recordView(options.record) : null;
+        root.hidden = on;
+        if (record) body.append(record.el);
+        past.el.toggleAttribute('data-analyst-on', on);
+        past.el.setAttribute('aria-pressed', String(on));
+        header.setTitle(on ? 'Track record' : 'Analyst');
+    }
 
     const market = (): string => `${ctx.symbol} · ${timeframeName(ctx.timeframe)}`;
 
     function restart(): void {
+        turnTo(false);
         run?.stop();
         run = null;
         session = undefined;
@@ -225,8 +244,10 @@ function mountChat(ctx: WidgetContext, body: HTMLElement, header: SidePanelHeade
         destroy() {
             run?.stop();
             run = null;
+            record?.destroy();
             disposeWithin(root);
             root.remove();
+            past?.el.remove();
             fresh.el.remove();
         },
     };

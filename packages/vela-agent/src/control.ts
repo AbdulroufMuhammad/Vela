@@ -5,12 +5,17 @@ import { ANALYST, RunJournal } from './journal';
 import { analyzing, type RunEvent } from './run';
 import { analystTools, callTool, ToolError, type AgentTool, type ToolOutcome } from './tools';
 import type { ToolSpec } from './models/types';
+import type { TrackRecord } from './record';
+import { recordTool } from './record/tool';
+import type { Conclusion } from './tools';
 
 export interface ControlHost {
     /** The chart to work on now, or null while there is none. */
     chart(): Vela | null;
     /** Why the agent may not change the chart now, or null when it may. */
     busy?(): string | null;
+    /** Where conclusions are kept and scored later, and whose they are. */
+    record?: { keeper: TrackRecord; by(): string };
     /** Each call and its result, for the host to show. */
     onEvent?(event: Extract<RunEvent, { type: 'call' | 'result' }>): void;
 }
@@ -44,6 +49,7 @@ export class ChartControl {
         const id = `c${(this.calls += 1)}`;
         this.host.onEvent?.({ type: 'call', id, name, args: json });
         const out = await this.run(name, json);
+        if (out.ok && name === 'finish') this.host.record?.keeper.add(out.value as Conclusion, this.host.record.by());
         const text = out.ok ? (isImage(out.value) ? '(image)' : (JSON.stringify(out.value) ?? 'null')) : JSON.stringify({ error: out.error });
         this.host.onEvent?.({ type: 'result', id, name, ok: out.ok, text });
         return out;
@@ -74,6 +80,7 @@ export class ChartControl {
 
     private ownTools(): AgentTool[] {
         return [
+            recordTool(() => this.host.record?.keeper ?? null),
             {
                 name: 'screenshot',
                 description: 'A picture of the chart as the user sees it. Look at it after drawing, to check that the result reads well.',

@@ -5,6 +5,7 @@ export { scriptedModel, type ScriptedTurn } from './models/scripted';
 export { ModelError, type ModelAdapter, type ModelErrorKind, type ModelMessage, type ModelReply, type ModelRequest, type ToolCall, type ToolSpec, type Usage } from './models/types';
 export { ChartControl, isImage, type ControlHost, type Turn } from './control';
 export { ANALYST_PROMPT, CONTROL_GUIDE } from './prompt';
+export { HORIZON, MOVE_ATR, stats, TrackRecord, type Call, type CallStore, type Stats } from './record';
 export type { HttpOptions } from './models/http';
 export { marketState, type MarketState, type Regime } from './market/state';
 export { levels, swings, type Level, type Swing } from './market/measure';

@@ -5,7 +5,7 @@ import { VelaWorkspace } from "../src/workspace";
 import { registerSidePanel, registerWidgetAttachment } from "../src/plugin";
 import { BinanceProvider } from "../src/data/providers/binance";
 import { TwelveDataProvider } from "../src/data/providers/twelvedata";
-import { ChartControl } from "../packages/vela-agent/src";
+import { ChartControl, TrackRecord, type Call } from "../packages/vela-agent/src";
 import { analystPanel, type AnalystBackend, type AnswerEvent } from "../packages/vela-agent/src/panel";
 
 const hot = import.meta.hot!;
@@ -39,12 +39,29 @@ const claude: AnalystBackend = {
 };
 
 const chart = () => ws.cell("c1")?.chart ?? null;
-const chat = new ChartControl({ chart });
+// The calls are kept in a file on this computer (scripts/track-record.mjs).
+let loaded: ((calls: Call[]) => void) | null = null;
+hot.on("record:all", (calls: Call[]) => loaded?.(calls));
+const record = new TrackRecord({
+  chart,
+  store: {
+    load: () =>
+      new Promise((resolve, reject) => {
+        loaded = resolve;
+        setTimeout(() => reject(new Error("The playground server did not answer.")), 5_000);
+        hot.send("record:load");
+      }),
+    save: (call) => hot.send("record:save", call),
+  },
+});
+let model = MODELS.find((m) => m.id === localStorage.getItem(MODEL_KEY))?.id ?? "opus";
+const chat = new ChartControl({ chart, record: { keeper: record, by: () => MODELS.find((m) => m.id === model)!.name } });
 const panel = analystPanel({
   backend: claude,
   models: MODELS,
-  model: MODELS.find((m) => m.id === localStorage.getItem(MODEL_KEY))?.id ?? "opus",
-  onModel: (id) => localStorage.setItem(MODEL_KEY, id),
+  model,
+  onModel: (id) => localStorage.setItem(MODEL_KEY, (model = id)),
+  record,
   begin: () => chat.begin(),
 });
 registerSidePanel(panel.descriptor);
@@ -67,9 +84,9 @@ const ws = new VelaWorkspace("#workspace", {
   layout: "1",
   symbol: "BTCUSDT",
   timeframe: "60",
-  // A page of history is one credit of a small budget, so more of it loads only when scrolled to.
+  // Older candles load when scrolled to: they cost requests, and on Twelve Data credits.
   bars: 20_000,
-  history: { mode: "paged", pageBars: 5_000 },
+  history: { mode: "paged", pageBars: 2_000 },
   providers: {
     binance: () => new BinanceProvider(),
     ...(twelve.ready ? { twelvedata: () => new TwelveDataProvider({ baseUrl: "/twelvedata", creditsPerMinute: twelve.creditsPerMinute }) } : {}),
@@ -81,6 +98,7 @@ const ws = new VelaWorkspace("#workspace", {
 // A Claude Code in a terminal works on the same chart, in its own name and never at the same time.
 const guest = new ChartControl({
   chart,
+  record: { keeper: record, by: () => "Claude Code" },
   busy: () => (panel.working ? "The analyst in the chart's chat is at work. Wait until it is done." : null),
   onEvent: (e) => panel.outside(e.type === "call" ? { ...e, args: JSON.parse(e.args) as unknown } : e),
 });

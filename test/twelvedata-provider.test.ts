@@ -126,6 +126,16 @@ describe('the budget', () => {
         expect(asked).toHaveLength(2);
     });
 
+    it('asks no further back than the start of the range, however many it may bring', async () => {
+        const p = provider();
+        const range = { from: NOW - 100 * HOUR, limit: 50_000 };
+        expect(await p.getBars('AAPL', '60', range)).toHaveLength(100);
+        await p.getBars('AAPL', '60', range);
+        expect(asked).toHaveLength(1);
+        expect(await p.getBars('AAPL', '60', { from: NOW - 8_000 * HOUR })).toHaveLength(8_000);
+        expect(asked).toHaveLength(3);
+    });
+
     it('hands out no changeable copy of what it keeps', async () => {
         const p = provider();
         (await p.getBars('AAPL', '60', { limit: 1 }))[0]!.close = -1;

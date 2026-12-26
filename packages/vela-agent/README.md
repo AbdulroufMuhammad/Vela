@@ -51,6 +51,30 @@ separate sign-in, for Claude itself. `.mcp.json` declares the server; you sign i
 
 The panel then shows "News on" in green. It uses the same account's credits.
 
+## See how its calls went
+
+Every analysis that ends with a conclusion is kept, with the price and the time it was made. The
+clock button at the top of the panel opens the track record: how often the direction was right
+against the confidence claimed, what the trade ideas made, and every call. Select a call to see its
+market at that time.
+
+The rules are fixed (`src/record/score.ts`), so neither you nor the analyst grades the work:
+
+- **Direction** is right when price moves 2 average candles (ATR) its way before it moves as far
+  against it, within 50 candles of its timeframe. Guessing gives 50%. Neutral calls claim nothing.
+- **A trade idea** counts from its entry, then ends at its stop or its target. The result is in
+  multiples of its risk: −1R is a full loss. Where a candle leaves open what came first, it is a
+  loss. Fees are not included.
+
+To build a record sooner, start a replay at a past date and ask for an analysis there: it is scored
+as soon as the replay ends. During a replay, nothing from after its last candle is shown to you or
+to the analyst. A model may still remember a past market, so replays are marked, and you can view
+live calls alone.
+
+Claude reads its record before each analysis and adjusts its confidence. Calls are kept in
+`.vela/calls.jsonl` on your computer, which Git ignores. Calls you discard from the chart stay in the
+record. A stock split after a call makes its prices wrong for that call.
+
 ## Drive the chart from a terminal
 
 The playground serves an MCP address, `http://localhost:5190/mcp`, and `.mcp.json` points Claude
@@ -127,6 +151,9 @@ Indicators are Vela's built-in ones. No script runs.
 | 4.1 More markets | Candles of stocks, currencies and metals are complete and in order; weekends and holidays are right; the credit budget is never passed. | `test/twelvedata-provider.test.ts` |
 | 4.2 The key | It reaches Twelve Data and nobody else: not the page, another site or another computer. | `test/twelve-data-relay.test.ts` |
 | 4.3 Live | Claude finds, charts and analyzes a stock, a currency pair and gold. | `playground/agent.html`, by hand |
+| 5.1 Track record | Every conclusion is kept, and each scoring rule gives the planted outcome; a replay hides later results. | `test/record.test.ts`, `test/record-file.test.ts` |
+| 5.2 The view | It shows every call, the sums, and how little a few results prove; a call opens on the chart. | `test/record.test.ts`, and the page in a browser |
+| 5.3 Claude reads it | It gets its results and last calls on the market, and speaks of them. | `test/record.test.ts`, and by hand |
 
 ```sh
 npx vitest run packages/vela-agent test/twelve

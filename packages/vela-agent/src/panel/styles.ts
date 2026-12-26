@@ -4,7 +4,7 @@ import { t } from '@luxalgo/vela-ui/t';
 export const injectPanelStyles = defineStyles(
     'vela-agent-panel',
     css`
-        [data-slot='analyst'] {
+        [data-slot='analyst']:not([hidden]) {
             display: flex;
             flex-direction: column;
             height: 100%;
@@ -20,6 +20,101 @@ export const injectPanelStyles = defineStyles(
             display: grid;
             gap: 8px;
             padding: 8px 12px 12px;
+        }
+        [data-slot='analyst-record'] {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            height: 100%;
+            padding: 12px;
+            overflow-y: auto;
+            font-size: ${t.fontSize.md};
+            line-height: 1.5;
+        }
+        [data-analyst-on] {
+            background: ${t.hover.strong};
+        }
+        [data-slot='analyst-calls'] {
+            display: grid;
+            gap: 12px;
+        }
+        [data-slot='analyst-figures'] {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin: 0 0 8px;
+        }
+        [data-slot='analyst-figures'] dt,
+        [data-slot='analyst-figures'] dd {
+            margin: 0;
+            color: ${t.fg.muted};
+            font-size: ${t.fontSize.sm};
+        }
+        [data-slot='analyst-figures'] dd[data-tone] {
+            color: ${t.fg.bright};
+            font-size: 20px;
+            line-height: 1.4;
+            font-variant-numeric: tabular-nums;
+        }
+        [data-slot='analyst-figures'] dd[data-tone='up'],
+        [data-slot='analyst-calls'] [data-state='right'] {
+            color: ${t.up};
+        }
+        [data-slot='analyst-figures'] dd[data-tone='down'],
+        [data-slot='analyst-calls'] [data-state='wrong'] {
+            color: ${t.down};
+        }
+        [data-slot='analyst-makers'] {
+            display: grid;
+            grid-template-columns: 1fr auto auto;
+            gap: 2px 16px;
+            color: ${t.fg.muted};
+            font-variant-numeric: tabular-nums;
+        }
+        [data-slot='analyst-makers'] > :nth-child(3n + 1) {
+            color: ${t.fg.bright};
+        }
+        [data-slot='analyst-calls'] details p {
+            margin: 6px 0 0;
+        }
+        [data-slot='analyst-calls'] summary {
+            cursor: pointer;
+        }
+        [data-slot='analyst-calls'] ul {
+            margin: 0 -8px;
+            padding: 0;
+            list-style: none;
+        }
+        [data-slot='analyst-calls'] li {
+            border-top: 1px solid ${t.border};
+        }
+        [data-slot='analyst-calls'] li > button {
+            all: unset;
+            box-sizing: border-box;
+            display: grid;
+            gap: 2px;
+            width: 100%;
+            padding: 8px;
+            cursor: pointer;
+            color: ${t.fg.muted};
+            font-size: ${t.fontSize.sm};
+        }
+        [data-slot='analyst-calls'] li > button:hover {
+            background: ${t.hover};
+        }
+        [data-slot='analyst-calls'] li > button:focus-visible {
+            box-shadow: inset 0 0 0 2px ${t.focus};
+        }
+        [data-slot='analyst-calls'] li > button > :first-child {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: ${t.fontSize.md};
+        }
+        [data-slot='analyst-calls'] li b {
+            flex: 1;
+            color: ${t.fg.bright};
+            font-weight: 500;
         }
         [data-slot='analyst-feed'] {
             color: ${t.fg.muted};

@@ -1,6 +1,7 @@
 // What the analyst is doing, in the words of the person watching.
 
 const STEPS: Readonly<Record<string, readonly [name: string, icon: string]>> = {
+    track_record: ['Earlier calls and how they went', 'clock'],
     get_market: ['Chart and market', 'style-candles'],
     measure_market: ['Kind of market', 'style-line'],
     read_timeframes: ['Several timeframes', 'clock'],

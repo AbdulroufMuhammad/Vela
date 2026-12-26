@@ -173,7 +173,7 @@ export class TwelveDataProvider implements DataProvider {
         const tf = ALIASES[timeframe] ?? timeframe;
         if (!INTERVALS[tf]) throw new DataUnavailableError({ reason: 'timeframe', symbol: ticker, timeframe, finest: '1', default: 'D' });
         const symbol = await this.request(ticker, tf, range.session);
-        const wanted = range.limit ?? DEFAULT_LIMIT;
+        const wanted = range.limit ?? (range.from === undefined ? DEFAULT_LIMIT : Infinity);
         const held = this.series.get(symbol);
         const bars =
             range.to !== undefined && range.to < (newestTime(held) ?? this.clock.now() - 60_000)
@@ -239,7 +239,7 @@ export class TwelveDataProvider implements DataProvider {
     /** The newest candles, from what is held when that is fresh and reaches back far enough. */
     private recent(symbol: string, tf: string, from: number | undefined, limit: number): Promise<Series> {
         const held = this.series.get(symbol);
-        const enough = held && (held.whole || held.bars.length >= limit) && (from === undefined || held.whole || (held.bars[0]?.time ?? Infinity) <= from);
+        const enough = held && (held.whole || held.bars.length >= limit || (from !== undefined && (held.bars[0]?.time ?? Infinity) <= from));
         if (enough && this.clock.now() - held.at < this.refreshMs / 2) return Promise.resolve(held);
         const key = `${symbol}|${Math.max(limit, PER_REQUEST)}|${from ?? ''}`;
         let flight = this.inflight.get(key);
@@ -254,7 +254,7 @@ export class TwelveDataProvider implements DataProvider {
         const page = await this.page(symbol, tf, PER_REQUEST);
         let bars = page.bars;
         let whole = page.last;
-        if (!whole && (bars.length < limit || (from !== undefined && page.oldest > from))) {
+        if (!whole && bars.length < limit && (from === undefined || page.oldest > from)) {
             const head = await this.older(symbol, tf, page.oldest - 1, from, limit - bars.length);
             whole = head.length === 0;
             bars = [...head, ...bars];

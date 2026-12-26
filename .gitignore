@@ -3,6 +3,7 @@ dist/
 packages/vela-ui/llms.txt
 packages/vela-ui/registry/
 .scratchpad/
+.vela/
 *.log
 .env.local
 .DS_Store
