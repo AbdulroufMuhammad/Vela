@@ -17,6 +17,7 @@ const STEPS: Readonly<Record<string, readonly [name: string, icon: string]>> = {
     find_strategies: ['Which strategy fits this market', 'search'],
     test_strategy: ['Testing its own strategy', 'ai-thinking'],
     market_outlook: ['How far price may go', 'style-line'],
+    plan_trade: ['Finding the best entry, stop and target', 'ai-thinking'],
     test_idea: ['Testing the trade idea', 'ai-thinking'],
     find_indicators: ['Indicators', 'search'],
     add_indicator: ['Adding an indicator', 'plus'],

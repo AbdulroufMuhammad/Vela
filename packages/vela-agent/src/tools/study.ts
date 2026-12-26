@@ -7,6 +7,7 @@ import { baseRate } from '../market/idea';
 import { openGaps, orderBlocks, periodLevels, pools, sweeps, type Zone } from '../market/liquidity';
 import { alternating, ema, levels, pivots, usualAtr } from '../market/measure';
 import { divergences, rsi } from '../market/momentum';
+import { plans } from '../market/plan';
 import { candlePatterns, chartPatterns } from '../market/patterns';
 import { volumeProfile } from '../market/profile';
 import { marketState, MIN_BARS } from '../market/state';
@@ -238,6 +239,43 @@ function evidence(bars: readonly OHLCV[], tf: string, factor = 1): Evidence[] {
     if (a && b) for (const r of [0.382, 0.5, 0.618]) add(`${r} retracement`, b.price + (a.price - b.price) * r, r === 0.5 ? 0.8 : 1.2);
     return out;
 }
+
+export const planTrade: AgentTool = {
+    name: 'plan_trade',
+    description:
+        'Finds the entry, stop and target with the most reward for the risk, once you know the direction and roughly where to enter. It tries your entry and better prices near it, stops just past real turning points (also of the timeframe below), and targets just before real levels; leaves out what clearly did worse from past moments; and puts the highest reward to risk first.',
+    parameters: {
+        type: 'object',
+        properties: { direction: { type: 'string', enum: ['long', 'short'] }, entry: { type: 'number', description: 'Where you would enter: the price now, or the level you wait for' }, timeframe: TIMEFRAME },
+        required: ['direction', 'entry'],
+    },
+    async run(args: { direction: 'long' | 'short'; entry: number; timeframe?: string }, ctx) {
+        const bars = closed(ctx, await studied(ctx, args.timeframe));
+        const atr = usualAtr(bars);
+        const price = lastOf(bars).close;
+        if (Math.abs(args.entry - price) > 10 * atr) throw new ToolError(`${args.entry} is more than 10 average candles from the price, ${num(price)}. Check the number.`);
+        const timeframe = String(args.timeframe ?? ctx.chart.market.timeframe ?? '60').toUpperCase();
+        const rungs = ladder(timeframe);
+        const below = rungs[rungs.length - 1]!;
+        const finer = below === timeframe ? [] : closed(ctx, await barsAt(ctx.chart, below).catch(() => []));
+        const found = plans(bars, { direction: args.direction, entry: args.entry, cost: costOf(ctx.chart), timeframe, finer: { timeframe: below, bars: finer } });
+        if (found.length === 0) return { plans: [], note: 'No stop and target with a turning point behind them give at least 1.5 to 1 here. Wait for a better entry, or say there is no trade.' };
+        const away = (p: number, from: number): string => `${short((100 * Math.abs(p - from)) / from)}%`;
+        return {
+            plans: found.slice(0, 4).map((p) => ({
+                entry: num(p.entry),
+                stop: num(p.stop),
+                stop_away: away(p.stop, p.entry),
+                stop_behind: `${num(p.behind.price)}, ${isoTime(p.behind.time)}, ${p.behind.timeframe}`,
+                target: num(p.target),
+                target_away: away(p.target, p.entry),
+                reward_to_risk: short(p.rewardToRisk),
+                same_distances_in_the_past: { entry_reached: short(p.filled), won: short(p.won), average_r_after_costs: short(p.average), trades: p.trades },
+            })),
+            note: 'Best first. The first is a proposal: take the next when the structure speaks against its stop or target. A high ratio wins less often, so tell the user the share that won.',
+        };
+    },
+};
 
 export const testIdea: AgentTool = {
     name: 'test_idea',

@@ -3,7 +3,7 @@ import { describeDrawingTool, drawTool, listDrawings, readDrawing, removeDrawing
 import { finish } from './finish';
 import { addIndicator, findIndicators, readIndicator, removeIndicator, setIndicator } from './indicators';
 import { findLevels, findSwings, getCandles, getMarket, measureMarket } from './market';
-import { findConfluence, findDivergences, findLiquidity, findPatterns, marketStructure, readTimeframes, readVolumeProfile, testIdea } from './study';
+import { findConfluence, findDivergences, findLiquidity, findPatterns, marketStructure, planTrade, readTimeframes, readVolumeProfile, testIdea } from './study';
 import { problems } from './schema';
 import { findStrategies, marketOutlook, testStrategy } from './strategy';
 import { ToolError, type AgentTool, type ToolContext } from './types';
@@ -28,6 +28,7 @@ export function analystTools(): AgentTool[] {
         findStrategies,
         testStrategy,
         marketOutlook,
+        planTrade,
         testIdea,
         findSwings,
         findLevels,

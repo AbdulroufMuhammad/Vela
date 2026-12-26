@@ -6,7 +6,9 @@ import { confluence } from '../src/market/confluence';
 import { ladder } from '../src/market/data';
 import { baseRate } from '../src/market/idea';
 import { openGaps, orderBlocks, periodLevels, pools, sweeps } from '../src/market/liquidity';
+import { atrSeries } from '../src/market/measure';
 import { divergences, rsi } from '../src/market/momentum';
+import { plans, worth } from '../src/market/plan';
 import { candlePatterns, chartPatterns } from '../src/market/patterns';
 import { volumeProfile } from '../src/market/profile';
 import { stopPlaces } from '../src/market/stops';
@@ -267,6 +269,46 @@ describe('the tools', () => {
         expect(near.reward_to_risk).toBeGreaterThan(wide.this_stop.reward_to_risk);
         const fixed = await ok(ctx, 'test_idea', { direction: 'short', entry: 103, stop: near.stop, target: 88 });
         expect(fixed.warnings.join()).not.toContain('nearer ones');
+    });
+
+    it('plans: turning points behind every price, the highest reward first, what clearly did worse last', () => {
+        const bars = candles(900, (i) => 100 + Math.sin(i / 7) * 5 + Math.sin(i / 40) * 9, 1.2);
+        const price = bars[bars.length - 1]!.close;
+        for (const direction of ['long', 'short'] as const) {
+            const s = direction === 'long' ? 1 : -1;
+            const found = plans(bars, { direction, entry: price, cost: 0.001, timeframe: '60' });
+            expect(found.length, direction).toBeGreaterThan(1);
+            const top = found.reduce((a, c) => (c.average > a.average ? c : a));
+            const good = found.filter((c) => c.average >= top.average - top.error);
+            expect(found.slice(0, good.length)).toEqual(good);
+            expect(good.map((c) => c.rewardToRisk)).toEqual(good.map((c) => c.rewardToRisk).sort((a, b) => b - a));
+            for (const c of found) {
+                expect(c.rewardToRisk).toBeGreaterThanOrEqual(1.5);
+                expect((c.entry - c.stop) * s).toBeGreaterThan(0);
+                expect((c.behind.price - c.stop) * s).toBeGreaterThan(0);
+                expect((price - c.entry) * s).toBeGreaterThanOrEqual(0); // never a worse entry than asked for
+            }
+        }
+    });
+
+    it('what a plan was worth counts wins, losses, costs and entries that never came', () => {
+        // One steady climb: a long at the market always wins, a short always loses, a dip never comes.
+        const bars = candles(400, (i) => 100 + i, 0.01);
+        const [atr, price] = [atrSeries(bars), bars[399]!.close];
+        const of = (direction: 'long' | 'short', entry: number, stop: number, target: number, cost = 0) => worth({ direction, entry, stop, target }, price, bars, atr, cost);
+        expect(of('long', price, price - 2, price + 4)).toMatchObject({ won: 1, filled: 1, average: expect.closeTo(2, 1) });
+        expect(of('short', price, price + 2, price - 4)).toMatchObject({ won: 0, average: expect.closeTo(-1, 1) });
+        expect(of('long', price - 5, price - 7, price + 5)).toMatchObject({ filled: 0, trades: 0 });
+        expect(of('long', price, price - 2, price + 4, 0.01).average).toBeLessThan(1.5);
+    });
+
+    it('plan_trade gives the numbers to draw with their past, and refuses an entry off the chart', async () => {
+        const ctx = contextOf(await chartOf({ 'AAA 60': candles(900, (i) => 100 + Math.sin(i / 7) * 5 + Math.sin(i / 40) * 9, 1.2) }));
+        const last = ctx.chart.bars({ limit: 1 })[0]!.close;
+        const { plans: list } = await ok(ctx, 'plan_trade', { direction: 'long', entry: last });
+        expect(list.length).toBeGreaterThan(0);
+        expect(list[0]).toMatchObject({ stop_away: expect.stringMatching(/%$/), stop_behind: expect.stringContaining('2026-'), same_distances_in_the_past: { trades: expect.any(Number) } });
+        expect(await refused(ctx, 'plan_trade', { direction: 'long', entry: last * 3 })).toContain('more than 10');
     });
 
     it('draw says when the result is hard to read', async () => {
