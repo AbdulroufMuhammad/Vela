@@ -1,4 +1,6 @@
 import { defineConfig } from 'vite';
+import { velaMcp } from './scripts/vela-mcp.mjs';
+import { velaSource } from './scripts/vela-source.mjs';
 import { velaUiSource } from './scripts/vela-ui-source.mjs';
 
 /**
@@ -10,5 +12,5 @@ import { velaUiSource } from './scripts/vela-ui-source.mjs';
 export default defineConfig({
     root: 'playground',
     server: { port: 5190, strictPort: true },
-    plugins: [velaUiSource()],
+    plugins: [velaUiSource(), velaSource(), velaMcp()],
 });

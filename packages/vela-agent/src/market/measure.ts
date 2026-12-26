@@ -1,0 +1,156 @@
+// Plain measurements over candles. Everything here is a pure function of the bars it is given,
+// so an analysis can be repeated and a replay cannot leak a bar it has not revealed.
+import type { OHLCV } from '@luxalgo/vela';
+
+/** Wilder's average true range, one value per bar; `NaN` until `length` bars are in. */
+export function atrSeries(bars: readonly OHLCV[], length = 14): number[] {
+    const out = new Array<number>(bars.length).fill(NaN);
+    let sum = 0;
+    for (let i = 0; i < bars.length; i += 1) {
+        const tr = trueRange(bars, i);
+        if (i < length) {
+            sum += tr;
+            if (i === length - 1) out[i] = sum / length;
+        } else out[i] = (out[i - 1]! * (length - 1) + tr) / length;
+    }
+    return out;
+}
+
+function trueRange(bars: readonly OHLCV[], i: number): number {
+    const b = bars[i]!;
+    const prev = bars[i - 1];
+    return prev ? Math.max(b.high - b.low, Math.abs(b.high - prev.close), Math.abs(b.low - prev.close)) : b.high - b.low;
+}
+
+/** Wilder's ADX with its two directional lines, at the last bar; `null` without enough bars. */
+export function adx(bars: readonly OHLCV[], length = 14): { adx: number; plus: number; minus: number } | null {
+    if (bars.length < length * 2 + 1) return null;
+    let tr = 0;
+    let up = 0;
+    let down = 0;
+    let value = 0;
+    let plus = 0;
+    let minus = 0;
+    for (let i = 1; i < bars.length; i += 1) {
+        const b = bars[i]!;
+        const p = bars[i - 1]!;
+        const rise = b.high - p.high;
+        const fall = p.low - b.low;
+        const dmUp = rise > fall && rise > 0 ? rise : 0;
+        const dmDown = fall > rise && fall > 0 ? fall : 0;
+        const keep = i <= length ? 1 : 1 - 1 / length;
+        tr = tr * keep + trueRange(bars, i);
+        up = up * keep + dmUp;
+        down = down * keep + dmDown;
+        if (i < length) continue;
+        plus = tr > 0 ? (100 * up) / tr : 0;
+        minus = tr > 0 ? (100 * down) / tr : 0;
+        const dx = plus + minus > 0 ? (100 * Math.abs(plus - minus)) / (plus + minus) : 0;
+        const n = i - length + 1;
+        value = n <= length ? value + (dx - value) / n : (value * (length - 1) + dx) / length;
+    }
+    return { adx: value, plus, minus };
+}
+
+/** The least-squares line through `values`: its total rise and how much of the movement it explains. */
+export function regression(values: readonly number[]): { rise: number; r2: number } {
+    const n = values.length;
+    if (n < 2) return { rise: 0, r2: 0 };
+    const mx = (n - 1) / 2;
+    const my = values.reduce((a, v) => a + v, 0) / n;
+    let sxy = 0;
+    let sxx = 0;
+    let syy = 0;
+    values.forEach((v, i) => {
+        sxy += (i - mx) * (v - my);
+        sxx += (i - mx) ** 2;
+        syy += (v - my) ** 2;
+    });
+    return { rise: (sxy / sxx) * (n - 1), r2: syy > 0 ? (sxy * sxy) / (sxx * syy) : 0 };
+}
+
+export interface Swing {
+    kind: 'high' | 'low';
+    time: number;
+    price: number;
+}
+
+/**
+ * The confirmed turning points: a high (low) no bar within `strength` bars on either side goes
+ * past. Runs of the same kind keep their extreme, so highs and lows alternate. The last
+ * `strength` bars never hold one: what follows them is not known yet.
+ */
+export function swings(bars: readonly OHLCV[], strength = 3): Swing[] {
+    const out: Swing[] = [];
+    const put = (s: Swing): void => {
+        const last = out[out.length - 1];
+        if (last?.kind !== s.kind) out.push(s);
+        else if (s.kind === 'high' ? s.price > last.price : s.price < last.price) out[out.length - 1] = s;
+    };
+    for (let i = strength; i < bars.length - strength; i += 1) {
+        const b = bars[i]!;
+        let high = true;
+        let low = true;
+        for (let j = i - strength; j <= i + strength; j += 1) {
+            if (j === i) continue;
+            const o = bars[j]!;
+            // An equal neighbor counts once: the first of the two is the swing.
+            if (o.high > b.high || (j < i && o.high === b.high)) high = false;
+            if (o.low < b.low || (j < i && o.low === b.low)) low = false;
+        }
+        if (high) put({ kind: 'high', time: b.time, price: b.high });
+        if (low) put({ kind: 'low', time: b.time, price: b.low });
+    }
+    return out;
+}
+
+export interface Level {
+    price: number;
+    /** Below the last close it is support, above it resistance. */
+    role: 'support' | 'resistance';
+    /** Turning points that landed on it. */
+    touches: number;
+    firstTouch: number;
+    lastTouch: number;
+    /** Distance from the last close, in average true ranges. */
+    distanceAtr: number;
+}
+
+/** Prices where at least two turning points met, nearest to the last close first. */
+export function levels(bars: readonly OHLCV[], strength = 3): Level[] {
+    const last = bars[bars.length - 1];
+    const atr = median(atrSeries(bars).filter(Number.isFinite));
+    if (!last || !(atr > 0)) return [];
+    const points = swings(bars, strength).sort((a, b) => a.price - b.price);
+    const out: Level[] = [];
+    let group: Swing[] = [];
+    const close = (): void => {
+        if (group.length >= 2) {
+            const price = median(group.map((s) => s.price));
+            const times = group.map((s) => s.time);
+            out.push({
+                price,
+                role: price <= last.close ? 'support' : 'resistance',
+                touches: group.length,
+                firstTouch: Math.min(...times),
+                lastTouch: Math.max(...times),
+                distanceAtr: Math.abs(price - last.close) / atr,
+            });
+        }
+        group = [];
+    };
+    for (const p of points) {
+        // Measured from the group's lowest point, so a dense ladder of swings cannot chain into one level.
+        if (group.length && p.price - group[0]!.price > atr * 0.6) close();
+        group.push(p);
+    }
+    close();
+    return out.sort((a, b) => a.distanceAtr - b.distanceAtr);
+}
+
+export function median(values: readonly number[]): number {
+    if (values.length === 0) return NaN;
+    const s = [...values].sort((a, b) => a - b);
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}

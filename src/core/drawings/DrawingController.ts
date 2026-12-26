@@ -405,8 +405,8 @@ export class DrawingController {
     }
 
     /** Run `fn` with every drawing edit it makes recorded as ONE undo step. */
-    transaction<T>(fn: () => T): T {
-        this.history.begin(this.store.serialize());
+    transaction<T>(fn: () => T, join?: string): T {
+        this.history.begin(this.store.serialize(), join);
         try {
             return fn();
         } finally {

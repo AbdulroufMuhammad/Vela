@@ -26,4 +26,26 @@ export default tseslint.config(
             ],
         },
     },
+    // The analyst drives the chart the way any host app does: through the published API. A tool
+    // that needs more is a hole in that API to raise, not a reason to reach into the core.
+    {
+        files: ['packages/vela-agent/src/**/*.ts'],
+        languageOptions: {
+            parser: tseslint.parser,
+        },
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            regex: '^(?!\\.{1,2}/|@luxalgo/vela$|@luxalgo/vela/plugin$)',
+                            message: 'vela-agent imports only its own files and the public API: `@luxalgo/vela` (types) and `@luxalgo/vela/plugin`.',
+                        },
+                        { regex: '(^|/)\\.\\./.*(src|dist)/', message: 'vela-agent reaches Vela through `@luxalgo/vela`, never through its source files.' },
+                    ],
+                },
+            ],
+        },
+    },
 );

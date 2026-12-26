@@ -1,0 +1,20 @@
+{
+  "name": "@luxalgo/vela-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An AI analyst for a Vela chart: it measures the market, draws its analysis on the chart and states a conclusion.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "@luxalgo/vela": "*"
+  },
+  "peerDependenciesMeta": {
+    "@luxalgo/vela": {
+      "optional": true
+    }
+  }
+}

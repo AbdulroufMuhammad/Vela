@@ -20,10 +20,12 @@
     "isolatedModules": true,
     "noEmit": true,
     "paths": {
+      "@luxalgo/vela": ["./src/index.ts"],
+      "@luxalgo/vela/plugin": ["./src/plugin.ts"],
       "@luxalgo/vela-ui": ["./packages/vela-ui/src/index.ts"],
       "@luxalgo/vela-ui/*": ["./packages/vela-ui/src/components/*", "./packages/vela-ui/src/lib/*"]
     }
   },
-  "include": ["src", "test"],
+  "include": ["src", "test", "packages/vela-agent"],
   "exclude": ["node_modules", "dist"]
 }

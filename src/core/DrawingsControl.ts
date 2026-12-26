@@ -131,9 +131,13 @@ export class DrawingsControl {
      * return what it returns. `fn` must be synchronous: what it does after an `await` is
      * recorded on its own. When it throws, the edits made so far stay, as that one step.
      * `undo()` and `redo()` do nothing inside it.
+     *
+     * For work that arrives over time (an agent drawing as it reasons), give each call the same
+     * `join` key: a call goes into the newest undo step when that step carries its key. An edit
+     * made in between, by the user for instance, keeps its own step and starts a new one after it.
      */
-    transaction<T>(fn: () => T): T {
-        return this.ctrl.transaction(fn);
+    transaction<T>(fn: () => T, opts: { join?: string } = {}): T {
+        return this.ctrl.transaction(fn, opts.join);
     }
 
     /** How many undo steps this chart's drawings ever recorded. A host with an undo timeline

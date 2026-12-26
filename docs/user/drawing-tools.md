@@ -479,7 +479,9 @@ chart.drawings.removeMany(chart.drawings.all().filter((d) => d.origin?.run === r
 - **`validate`** returns one sentence per problem and draws nothing. `add` takes anchors as they
   are, so a drawing with too few of them would be stored and never show properly. From code, a
   `position` needs all three of its anchors: entry, stop and target.
-- **`transaction`** makes the whole batch one undo step. Its function must be synchronous.
+- **`transaction`** makes the whole batch one undo step. Its function must be synchronous. When the
+  drawings arrive over time, pass the same `{ join: run }` to each call: they still undo as one
+  step, unless the user edited something in between.
 - **`remember: false`** leaves the tool's remembered settings alone, so the user's next drawing
   does not take the script's colors.
 - **`origin`** is saved with the drawing and copied to linked charts. A copy the user makes of

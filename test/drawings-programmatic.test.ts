@@ -115,6 +115,40 @@ describe('drawings.transaction', () => {
         drawings.undo();
         expect(prices(drawings)).toEqual([1]);
     });
+
+    it('calls that share a join key are one step, in the core and in the shell', () => {
+        const { drawings, shell } = setup();
+        drawings.add('hline', level(1));
+        const steps = drawings.undoSteps;
+        for (const p of [10, 20, 30]) drawings.transaction(() => drawings.add('hline', level(p)), { join: 'run-a' });
+        expect(drawings.undoSteps).toBe(steps + 1);
+        shell.undo();
+        expect(prices(drawings)).toEqual([1]);
+        shell.redo();
+        expect(prices(drawings)).toEqual([1, 10, 20, 30]);
+        shell.undo();
+        shell.undo();
+        expect(drawings.all()).toEqual([]);
+        expect(shell.undo()).toBeFalsy();
+    });
+
+    it('an edit in between, another key, or an undo starts a new step', () => {
+        const { drawings } = setup();
+        const join = (p: number, key: string) => drawings.transaction(() => drawings.add('hline', level(p)), { join: key });
+        join(10, 'a');
+        drawings.add('hline', level(1)); // the user's own
+        join(20, 'a');
+        join(30, 'b');
+        drawings.undo();
+        expect(prices(drawings)).toEqual([10, 1, 20]);
+        join(40, 'a');
+        drawings.undo();
+        expect(prices(drawings)).toEqual([10, 1, 20]);
+        drawings.undo();
+        expect(prices(drawings)).toEqual([10, 1]);
+        drawings.undo();
+        expect(prices(drawings)).toEqual([10]);
+    });
 });
 
 describe('remember: false', () => {

@@ -23,6 +23,8 @@ export class DrawingHistory {
     private dirtied = false; // promoted-once guard within a transaction
     private depth = 0; // transaction nesting (re-entrancy)
     private recorded = 0;
+    private joinKey: string | undefined; // the open transaction's key
+    private lastKey: string | undefined; // the key the newest undo entry was recorded under
 
     constructor(private readonly cap = 100) {}
 
@@ -37,19 +39,24 @@ export class DrawingHistory {
         return this.depth > 0;
     }
 
-    /** Open a transaction; `snapshot` is the model state BEFORE any mutation in it. */
-    begin(snapshot: DrawingsDocument): void {
+    /** Open a transaction; `snapshot` is the model state BEFORE any mutation in it. A `join` key
+     *  makes it part of the newest entry when that one was recorded under the same key, so work
+     *  that lands in several goes undoes as one; anything recorded in between splits it. */
+    begin(snapshot: DrawingsDocument, join?: string): void {
         this.depth += 1;
         if (this.depth === 1) {
             this.pending = clonePlain(snapshot);
             this.dirtied = false;
+            this.joinKey = join;
         }
     }
 
     /** The first mutation inside the open transaction → push the pre-snapshot once. */
     markDirty(): void {
         if (this.depth === 0 || this.dirtied || !this.pending) return;
-        this.push(this.pending);
+        const joins = this.joinKey !== undefined && this.joinKey === this.lastKey;
+        if (!joins) this.push(this.pending);
+        this.lastKey = this.joinKey;
         this.dirtied = true;
     }
 
@@ -81,6 +88,7 @@ export class DrawingHistory {
     undo(current: DrawingsDocument): DrawingsDocument | null {
         const prev = this.undoStack.pop();
         if (!prev) return null;
+        this.lastKey = undefined;
         this.redoStack.push(clonePlain(current));
         return prev;
     }
@@ -89,6 +97,7 @@ export class DrawingHistory {
     redo(current: DrawingsDocument): DrawingsDocument | null {
         const next = this.redoStack.pop();
         if (!next) return null;
+        this.lastKey = undefined;
         this.undoStack.push(clonePlain(current));
         return next;
     }
@@ -105,6 +114,7 @@ export class DrawingHistory {
     clear(): void {
         this.undoStack = [];
         this.redoStack = [];
+        this.lastKey = undefined;
         this.pending = null;
         this.dirtied = false;
         this.depth = 0;
@@ -112,6 +122,7 @@ export class DrawingHistory {
 
     private push(doc: DrawingsDocument): void {
         this.undoStack.push(doc);
+        this.lastKey = undefined;
         this.recorded += 1;
         if (this.undoStack.length > this.cap) this.undoStack.shift();
         this.redoStack = []; // a fresh mutation invalidates redo
