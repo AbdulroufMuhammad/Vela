@@ -4,6 +4,7 @@
 import { VelaWorkspace } from "../src/workspace";
 import { registerSidePanel, registerWidgetAttachment } from "../src/plugin";
 import { BinanceProvider } from "../src/data/providers/binance";
+import { TwelveDataProvider } from "../src/data/providers/twelvedata";
 import { ChartControl } from "../packages/vela-agent/src";
 import { analystPanel, type AnalystBackend, type AnswerEvent } from "../packages/vela-agent/src/panel";
 
@@ -56,11 +57,23 @@ registerWidgetAttachment({
   },
 });
 
+// Stocks, ETFs, currencies and metals, once their key is set (scripts/twelve-data.mjs holds it).
+const twelve = await fetch("/twelvedata/status")
+  .then((r) => r.json() as Promise<{ ready: boolean; why?: string; creditsPerMinute?: number }>)
+  .catch(() => ({ ready: false, why: "The playground server did not answer.", creditsPerMinute: undefined }));
+if (!twelve.ready) console.info(`Stocks, forex and gold are off. ${twelve.why}`);
+
 const ws = new VelaWorkspace("#workspace", {
   layout: "1",
   symbol: "BTCUSDT",
   timeframe: "60",
-  providers: { binance: () => new BinanceProvider() },
+  // A page of history is one credit of a small budget, so more of it loads only when scrolled to.
+  bars: 20_000,
+  history: { mode: "paged", pageBars: 5_000 },
+  providers: {
+    binance: () => new BinanceProvider(),
+    ...(twelve.ready ? { twelvedata: () => new TwelveDataProvider({ baseUrl: "/twelvedata", creditsPerMinute: twelve.creditsPerMinute }) } : {}),
+  },
   live: true,
   theme: "dark",
 });

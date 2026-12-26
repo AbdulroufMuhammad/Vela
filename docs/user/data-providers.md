@@ -129,6 +129,26 @@ chart.data.registerProvider('hyperliquid', new HyperliquidProvider());
 
 Because Hyperliquid coins are bare, a bare `BTC` won't collide with Binance's `BTCUSDT`; register both and each symbol routes to the venue that indexes it (or name one explicitly with a `BINANCE:` / `HYPERLIQUID:` prefix).
 
+## The bundled Twelve Data provider
+
+`@luxalgo/vela/providers/twelvedata` serves the markets the crypto venues don't: US stocks and ETFs (`AAPL`, `NASDAQ:AAPL`, `SPY`), currency pairs (`EUR/USD`) and metals and other commodities (`XAU/USD` is gold). It needs a [Twelve Data](https://twelvedata.com) API key; a free one covers US stocks and ETFs, currencies and gold.
+
+```js
+import { TwelveDataProvider } from '@luxalgo/vela/providers/twelvedata';
+chart.data.registerProvider('twelvedata', new TwelveDataProvider({ apiKey }));
+```
+
+| Option | Default | Notes |
+|---|---|---|
+| `apiKey` | — | Your key. Anyone can read a key that a page holds, so pass it only in a page that you alone open. |
+| `baseUrl` | Twelve Data's API | An address of your own that adds the key and passes requests on. Use it in every page that others open. |
+| `creditsPerMinute` | `8` | What your plan allows. The default is the free plan's. |
+| `refreshMs` | `120000` | How often the forming candle is refreshed. Each refresh costs a credit. |
+
+**It spends few credits.** The free plan has 8 credits a minute and 800 a day. One request brings up to 5,000 candles for one credit, an answer is reused for a minute, and requests past the budget wait for the next credits instead of failing. There is no tick stream: the forming candle is refreshed every two minutes, only while the page is visible and the market is open. Symbol search costs nothing.
+
+**Timeframes** are `1`, `5`, `15`, `30`, `45`, `60`, `120`, `240`, `480`, `D`, `W` and `M`. Stocks and ETFs have regular and extended hours (extended candles up to `30`), with US market holidays and early closes. Currencies and metals trade from Sunday to Friday evening, New York time, and carry no volume.
+
 ## Bringing your own provider
 
 Implement the `DataProvider` interface and register it under any name — see [Adding a data provider](../contributing/adding-a-data-provider.md). The only required method is `getBars`; everything else (`listSymbols`, `getSymbolInfo`, `info`, `subscribe`, `resolveSymbolIcon`) is a progressive enhancement. Symbol icons are the provider's call too: `resolveSymbolIcon(descriptor)` returns the icon URL the shells render in the symbol search, the status line and the object tree (the bundled crypto providers predefine a crypto-icon CDN; no resolver, or no URL, means a colored-initials badge — nothing breaks).

@@ -24,17 +24,32 @@ tools and Twelve Data's, and nothing else: no shell, no files, no web, and none 
 settings or hooks. It counts toward your Claude plan. The server answers pages on this computer only.
 Set `VELA_CLAUDE` to the command's path when it is not on your `PATH`.
 
-## Connect Twelve Data
+## Add stocks, forex and gold
 
-Twelve Data adds company news, earnings, fundamentals and prices of other markets. `.mcp.json`
-declares its MCP server; you sign in once:
+Without a key, the chart shows crypto. A free [Twelve Data](https://twelvedata.com) API key adds
+about 13,000 US stocks and ETFs, currency pairs and metals:
+
+1. Create a free account on twelvedata.com and copy your API key.
+2. In the repository, create the file `.env.local` with one line: `TWELVE_DATA_API_KEY=your-key`.
+3. Reload the page and search for `AAPL`, `EUR/USD` or `XAU/USD` (gold).
+
+The key stays on your computer: Git ignores the file, and the playground's server adds the key to
+requests (`scripts/twelve-data.mjs`), so the page never holds it. If a market is missing, open the
+browser console: it says why Twelve Data is off.
+
+The free plan allows 8 credits a minute and 800 a day. A chart costs one credit to open and one
+every two minutes while its market trades and the page is visible; an analysis costs about 2 to 5.
+When the minute's credits are used up, the chart waits for the next ones.
+
+## Give Claude the news
+
+The analyst can also read company news, earnings and fundamentals from Twelve Data. That is a
+separate sign-in, for Claude itself. `.mcp.json` declares the server; you sign in once:
 
 1. Run `claude` in the repository and approve its servers.
 2. Run `claude mcp login twelvedata` there and sign in in the browser.
 
-The panel then shows "Twelve Data" in green. The free plan allows 8 credits a minute and 800 a day,
-so the analyst uses it sparingly. It reads those markets; the chart shows only the markets its own
-data providers serve.
+The panel then shows "News on" in green. It uses the same account's credits.
 
 ## Drive the chart from a terminal
 
@@ -107,9 +122,12 @@ Indicators are Vela's built-in ones. No script runs.
 | 3.1 Analysis tools | Each tool finds a planted case and stays quiet without one; other timeframes work; a replay hides the future on all of them. | `test/study.test.ts` |
 | 3.2 Claude | A message starts Claude Code with the chart's tools only; its answer arrives whole however it is cut; stop, follow-up and every failure work; two pages do not mix. | `test/claude.test.ts` |
 | 3.3 Chat | Steps, text and conclusion show as they arrive; changes can be kept or taken back; a terminal agent and the chat never draw at once. | `test/panel.test.ts`, `test/control.test.ts`, and the page in a browser |
-| 3.4 Twelve Data | It is offered to Claude, and the panel says whether it is signed in and how to connect it. | `test/claude.test.ts`, `test/panel.test.ts` |
+| 3.4 News | It is offered to Claude, and the panel says whether it is signed in and how to connect it. | `test/claude.test.ts`, `test/panel.test.ts` |
 | 3.5 Live | Claude completes analyses of trending, ranging and turning markets that differ in method and read well. | `playground/agent.html`, by hand |
+| 4.1 More markets | Candles of stocks, currencies and metals are complete and in order; weekends and holidays are right; the credit budget is never passed. | `test/twelvedata-provider.test.ts` |
+| 4.2 The key | It reaches Twelve Data and nobody else: not the page, another site or another computer. | `test/twelve-data-relay.test.ts` |
+| 4.3 Live | Claude finds, charts and analyzes a stock, a currency pair and gold. | `playground/agent.html`, by hand |
 
 ```sh
-npx vitest run packages/vela-agent
+npx vitest run packages/vela-agent test/twelve
 ```

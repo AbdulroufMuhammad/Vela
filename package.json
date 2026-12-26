@@ -51,6 +51,11 @@
       "import": "./dist/providers/hyperliquid.js",
       "require": "./dist/providers/hyperliquid.cjs"
     },
+    "./providers/twelvedata": {
+      "types": "./dist/providers/twelvedata.d.ts",
+      "import": "./dist/providers/twelvedata.js",
+      "require": "./dist/providers/twelvedata.cjs"
+    },
     "./providers/coinbase": {
       "types": "./dist/providers/coinbase.d.ts",
       "import": "./dist/providers/coinbase.js",

@@ -43,12 +43,12 @@ export interface AnalystPanel {
 }
 
 const FIRST = ['Analyze this chart', 'Is there a trade here?', 'Mark the key levels', 'What do the higher timeframes say?'];
-/** How to connect Twelve Data, which only the person can do. */
+/** How to sign Claude in to Twelve Data, which only the person can do. The chart's own prices do not need it. */
 const signInNote = (): HTMLElement =>
     h(
         'div',
         { slot: 'analyst-note' },
-        'Twelve Data is not connected, so there are no news, fundamentals or other markets. To connect it, open a terminal in the project folder, run ',
+        'This answer has no news, earnings or fundamentals, because Twelve Data is not signed in for Claude. To sign in, open a terminal in the project folder, run ',
         h('code', { text: 'claude' }),
         ' once and approve its servers, then run ',
         h('code', { text: 'claude mcp login twelvedata' }),
@@ -203,7 +203,7 @@ function mountChat(ctx: WidgetContext, body: HTMLElement, header: SidePanelHeade
     function source(state: string | undefined): void {
         const on = state === 'connected';
         feed.hidden = !state;
-        feed.textContent = on ? 'Twelve Data' : 'Twelve Data off';
+        feed.textContent = on ? 'News on' : 'News off';
         feed.toggleAttribute('data-on', on);
         signIn ||= state === 'needs-auth' ? 'due' : '';
     }

@@ -23,6 +23,7 @@ export default defineConfig([
 
             'providers/binance': 'src/data/providers/binance/index.ts',
             'providers/hyperliquid': 'src/data/providers/hyperliquid/index.ts',
+            'providers/twelvedata': 'src/data/providers/twelvedata/index.ts',
             'providers/coinbase': 'src/data/providers/coinbase/index.ts',
             ...localeEntries,
         },

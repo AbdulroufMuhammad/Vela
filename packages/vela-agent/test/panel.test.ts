@@ -143,10 +143,10 @@ describe('around the chat', () => {
             emit({ type: 'end', ok: true });
         }
         expect(all('analyst-note').map((n) => [...n.querySelectorAll('code')].map((c) => c.textContent))).toEqual([['claude', 'claude mcp login twelvedata']]);
-        expect(all('analyst-feed')[0]!.textContent).toBe('Twelve Data off');
+        expect(all('analyst-feed')[0]!.textContent).toBe('News off');
         press('Analyze this chart');
         emit({ type: 'start', twelvedata: 'connected' });
-        expect(all('analyst-feed')[0]!.textContent).toBe('Twelve Data');
+        expect(all('analyst-feed')[0]!.textContent).toBe('News on');
     });
 
     it('shows the work of an agent in a terminal under its own name', () => {

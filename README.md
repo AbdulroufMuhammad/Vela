@@ -58,7 +58,7 @@ touching the rest.
   `KeymapManager`. Upgrading from 0.9? See [Upgrading](docs/user/upgrading.md).
 - **`@luxalgo/vela/plugin`**: the extension SDK. Chart types, renderer layers, native
   indicators, drawing tools.
-- **`@luxalgo/vela/providers/*`**: data providers (Binance, Coinbase, Hyperliquid),
+- **`@luxalgo/vela/providers/*`**: data providers (Binance, Coinbase, Hyperliquid, Twelve Data),
   ready to register. Or supply your own bars and stay fully offline.
 
 ## Installing
