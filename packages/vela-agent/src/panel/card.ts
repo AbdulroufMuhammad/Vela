@@ -21,14 +21,15 @@ export function conclusionCard(c: Conclusion, market: string): HTMLElement {
     if (c.idea) {
         const { direction, entry, stop, target, reason, after_close: first } = c.idea;
         const ratio = Math.abs(target - entry) / Math.abs(entry - stop);
-        const cell = (name: string, value: string): HTMLElement => h('div', {}, h('dt', { text: name }), h('dd', { text: value }));
+        const cell = (name: string, value: string, more = ''): HTMLElement => h('div', {}, h('dt', { text: name }), h('dd', { text: value }), ...(more ? [h('dd', { data: { more: '' }, text: more })] : []));
+        const away = (v: number): string => `${((100 * Math.abs(v - entry)) / entry).toFixed(1)}% away`;
         el.append(
             h(
                 'div',
                 {},
                 h('h4', { text: `Trade idea: ${direction}, ${ratio.toFixed(1)} to 1` }),
                 ...(first ? [h('div', { text: `Only after a candle closes ${first.side} ${price(first.price)}` })] : []),
-                h('dl', { slot: 'analyst-idea' }, cell('Entry', price(entry)), cell('Stop', price(stop)), cell('Target', price(target))),
+                h('dl', { slot: 'analyst-idea' }, cell('Entry', price(entry)), cell('Stop', price(stop), away(stop)), cell('Target', price(target), away(target))),
                 h('div', { slot: 'analyst-note', text: reason }),
             ),
         );

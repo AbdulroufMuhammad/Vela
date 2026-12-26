@@ -1,19 +1,18 @@
 // Choosing how to trade a market by what worked in it: ready-made strategies, the model's own, and
 // what followed moments like this one.
-import { timeframeToMs, type Vela } from '@luxalgo/vela';
+import { timeframeToMs } from '@luxalgo/vela';
 import { barsAt } from '../market/data';
 import { anyMoment, backtest, judge, Past, pickedThen, standing, tally, type Strategy, type Tally, type Verdict } from '../strategy/backtest';
 import { outlook, type Odds } from '../strategy/outlook';
 import { PRESETS } from '../strategy/presets';
 import { LANGUAGE, RuleError } from '../strategy/rules';
+import { costOf } from './cost';
 import { isoTime, num, short } from './format';
 import { TIMEFRAME } from './study';
 import { ToolError, type AgentTool, type ToolContext } from './types';
 
 const CANDLES = 3000;
 const FEWEST = 300;
-/** What entering and leaving usually costs together, as a share of the price: fees and the spread. */
-const COSTS: Readonly<Record<string, number>> = { crypto: 0.001, forex: 0.0002, stock: 0.0004, etf: 0.0003, commodity: 0.0003 };
 const BEST: readonly Verdict[] = ['strong', 'some support', 'no edge', 'too few trades', 'loses'];
 
 let kept: { key: string; past: Past; picks?: Tally } | null = null;
@@ -30,12 +29,7 @@ async function pastOf(ctx: ToolContext, timeframe?: string): Promise<{ past: Pas
     const market = `${chart.market.symbol} ${tf}`;
     const key = `${market} ${bars.length} ${bars[0]!.time} ${bars[bars.length - 1]!.time}`;
     if (kept?.key !== key) kept = { key, past: new Past(bars) };
-    return { past: kept.past, market, cost: COSTS[typeOf(chart)] ?? 0.0005, timeframe: tf };
-}
-
-function typeOf(chart: Vela): string {
-    const found = chart.data.resolve(chart.market.symbol ?? '');
-    return (found && chart.data.symbols(found.provider).find((s) => s.ticker === found.ticker)?.type) || 'crypto';
+    return { past: kept.past, market, cost: costOf(chart), timeframe: tf };
 }
 
 const rulesOf = (s: Strategy): string => JSON.stringify([s.direction, s.when, s.entry, s.stop, s.target, s.target_r, s.wait, s.hold]);

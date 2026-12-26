@@ -67,6 +67,12 @@ The analyst is not tied to one way of trading. For each analysis it chooses by w
 A rule sees only its candle and earlier ones, so a test cannot use hindsight. A strategy counts as
 `strong` only when its result beats what luck gives after that many tries.
 
+**Stops.** The stop goes behind the nearest turning point that proves the idea wrong, and the
+conclusion shows its distance in percent. When every sound stop is wide, the analyst looks for a better
+entry on the timeframe below. A nearer stop is not better by itself. On 42 charts, breakout retests
+with a stop of 0.5 average candles won 15% and lost 0.09R on average. With 1.5 average candles, they
+won 36% and broke about even.
+
 **What to expect.** We tested the picking on 30 crypto charts that were not used to build it, with
 0.1% costs, always on candles that came after the pick:
 
@@ -155,7 +161,7 @@ definition, on any timeframe, without moving the chart:
 | `find_strategies` | Which of 16 ready-made strategies paid in this kind of market, and what each waits for now. |
 | `test_strategy` | How a strategy that the analyst writes itself did on this market's past. |
 | `market_outlook` | How far price may go, and the odds of touching a price. |
-| `test_idea` | Whether a trade idea's distances paid on this market's own past candles. |
+| `test_idea` | Whether a trade idea's distances paid on this market's own past candles, and which nearer or farther stops have a turning point behind them. |
 
 The rules it works under:
 
@@ -192,7 +198,8 @@ Indicators are Vela's built-in ones. No script runs.
 | 6.1 Strategies | Any rule is tested without hindsight, a planted edge is found, and chance is not called an edge. | `test/strategy.test.ts` |
 | 6.2 Outlook | It finds what followed similar moments, and its ranges hold on markets it was not built on. | `test/strategy.test.ts`, and on 30 real charts |
 | 6.3 Setup | A trade idea names its strategy and evidence, can wait for a close, and is scored that way. | `test/tools.test.ts`, `test/record.test.ts`, `test/panel.test.ts` |
-| 6.4 Live | Claude gives different markets different strategies. | `playground/agent.html`, by hand |
+| 6.4 Stops | Every place with a reason for a stop is found and priced, and a needlessly wide one is called out. | `test/study.test.ts` |
+| 6.5 Live | Claude gives different markets different strategies. | `playground/agent.html`, by hand |
 
 ```sh
 npx vitest run packages/vela-agent test/twelve

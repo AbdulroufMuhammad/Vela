@@ -66,7 +66,7 @@ describe('an answer', () => {
         finish({ ...DONE, idea: { ...IDEA, after_close: { side: 'below', price: 505 } }, strategy: { name: 'range edge', evidence: 'Won 12 of 20.' }, other_path: { when: 'A close above 520', then: 'Buy the retest.' } });
         const card = all('analyst-card')[0]!;
         expect(card.dataset.bias).toBe('bearish');
-        for (const text of ['Bearish', '58% confident', 'BNBUSDT · 1D', 'short, 3.0 to 1', 'Above 520', 'Only after a candle closes below 505', 'Strategy: range edge', 'Won 12 of 20.', 'If it goes the other way', 'A close above 520', 'Buy the retest.']) expect(card.textContent).toContain(text);
+        for (const text of ['Bearish', '58% confident', 'BNBUSDT · 1D', 'short, 3.0 to 1', 'Above 520', 'Only after a candle closes below 505', '4.0% away', '12.0% away', 'Strategy: range edge', 'Won 12 of 20.', 'If it goes the other way', 'A close above 520', 'Buy the retest.']) expect(card.textContent).toContain(text);
         expect([...card.querySelectorAll('[data-role]')].map((e) => e.textContent)).toEqual(['520.4', '435.1']);
         emit({ type: 'text', text: 'And **so** on.' });
         emit({ type: 'end', ok: true });

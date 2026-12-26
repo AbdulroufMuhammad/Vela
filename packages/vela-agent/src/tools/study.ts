@@ -10,7 +10,9 @@ import { divergences, rsi } from '../market/momentum';
 import { candlePatterns, chartPatterns } from '../market/patterns';
 import { volumeProfile } from '../market/profile';
 import { marketState, MIN_BARS } from '../market/state';
+import { stopPlaces } from '../market/stops';
 import { structure } from '../market/structure';
+import { costOf } from './cost';
 import { isoTime, num, short } from './format';
 import type { JsonSchema } from './schema';
 import { ToolError, type AgentTool, type ToolContext } from './types';
@@ -240,7 +242,7 @@ function evidence(bars: readonly OHLCV[], tf: string, factor = 1): Evidence[] {
 export const testIdea: AgentTool = {
     name: 'test_idea',
     description:
-        'Checks a trade idea before you offer it: risk and reward, the stop\'s distance in average ranges, whether a swing protects it, and how often the same distances won on this market\'s own past candles against the rate it needs to break even.',
+        'Checks a trade idea before you offer it: risk and reward, the stop\'s distance in average ranges, whether a swing protects it, which nearer or farther stops have a turning point behind them and what each was worth, and how often the same distances won on this market\'s own past candles against the rate it needs to break even.',
     parameters: {
         type: 'object',
         properties: { direction: { type: 'string', enum: ['long', 'short'] }, entry: { type: 'number' }, stop: { type: 'number' }, target: { type: 'number' }, timeframe: TIMEFRAME },
@@ -258,16 +260,34 @@ export const testIdea: AgentTool = {
         const [any, trend] = [baseRate(done, trade), baseRate(done, { ...trade, trend: true })];
         const needed = risk / (risk + reward);
         const guard = pivots(done, 3).filter((p) => p.kind === (long ? 'low' : 'high') && (long ? p.price > args.stop && p.price < args.entry : p.price < args.stop && p.price > args.entry));
+        const own = String(args.timeframe ?? ctx.chart.market.timeframe ?? '60').toUpperCase();
+        const rungs = ladder(own);
+        const below = rungs[rungs.length - 1]!;
+        const finer = below === own ? [] : await barsAt(ctx.chart, below).catch(() => []);
+        const places = stopPlaces([{ timeframe: own, bars: done }, { timeframe: below, bars: closed(ctx, finer) }], long, args.entry, atr);
+        const cost = costOf(ctx.chart) * args.entry;
+        const worth = (away: number) => {
+            const past = baseRate(done, { ...trade, stop: away });
+            return {
+                away: `${short((100 * away) / args.entry)}%`,
+                in_atr: short(away / atr),
+                reward_to_risk: short(reward / away),
+                ...(past.cases >= 20 ? { won_at_any_start: short(past.hit), average_r_after_costs: short(past.hit * (reward / away) - (1 - past.hit) - cost / away) } : {}),
+            };
+        };
+        const nearer = places.filter((p) => Math.abs(args.entry - p.stop) < risk - 0.3 * atr);
         const rate = (r: { cases: number; hit: number }) => (r.cases >= 20 ? { won: short(r.hit), cases: r.cases } : { cases: r.cases, note: 'too few to say' });
         const warnings = [
             ...(risk < atr ? [`The stop is only ${short(risk / atr)} average ranges away: ordinary noise reaches it.`] : []),
             ...(guard.length === 0 ? ['No swing stands between the entry and the stop, so nothing on the chart protects it.'] : []),
+            ...(risk > 1.2 * atr && nearer.length ? ['The stop is wide, and nearer ones in other_stops also have a turning point behind them. Take the nearest whose break would really prove the idea wrong, or keep this one and say why.'] : []),
             ...(reward / risk < 1.5 ? ['The reward is less than 1.5 times the risk.'] : []),
             ...(trend.cases >= 20 && trend.hit < needed ? ['These distances lost money on past candles, even with the trend.'] : []),
         ];
         return {
             reward_to_risk: short(reward / risk),
-            stop_in_atr: short(risk / atr),
+            this_stop: worth(risk),
+            other_stops: places.filter((p) => Math.abs(Math.abs(args.entry - p.stop) - risk) >= 0.2 * atr).map((p) => ({ stop: num(p.stop), behind: `the ${long ? 'low' : 'high'} of ${isoTime(p.behind.time)} at ${num(p.behind.price)}, ${p.behind.timeframe}`, ...worth(Math.abs(args.entry - p.stop)) })),
             target_in_atr: short(reward / atr),
             entry_from_price_in_atr: short((args.entry - lastOf(bars).close) / atr),
             win_rate_needed: short(needed),

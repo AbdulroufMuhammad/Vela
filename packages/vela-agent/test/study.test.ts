@@ -9,6 +9,7 @@ import { openGaps, orderBlocks, periodLevels, pools, sweeps } from '../src/marke
 import { divergences, rsi } from '../src/market/momentum';
 import { candlePatterns, chartPatterns } from '../src/market/patterns';
 import { volumeProfile } from '../src/market/profile';
+import { stopPlaces } from '../src/market/stops';
 import { structure } from '../src/market/structure';
 import { isoTime } from '../src/tools/format';
 import { call, candles, chartOf, contextOf, HOUR, noise, ok, refused, T0, uptrend } from './harness';
@@ -240,6 +241,32 @@ describe('the tools', () => {
         expect(tight.warnings.join()).toContain('noise');
         expect(tight).toMatchObject({ reward_to_risk: 1, win_rate_needed: 0.5 });
         expect(await refused(ctx, 'test_idea', { direction: 'short', entry: last, stop: last - 1, target: last - 2 })).toContain('stop above');
+    });
+
+    it('finds the places for a stop: past each turning point on the losing side, nearest first', () => {
+        const bars = through([100, 104, 101, 108, 103, 112, 98, 99.5]);
+        const at = (long: boolean, entry: number): number[] => stopPlaces([{ timeframe: '60', bars }], long, entry, 4).map((p) => p.behind.price);
+        // Highs at 104.3, 108.3 and 112.3; a short at 100 may stop past each within 3 average candles.
+        expect(at(false, 100)).toEqual([expect.closeTo(104.3, 1), expect.closeTo(108.3, 1)]);
+        expect(at(false, 103)).toEqual([expect.closeTo(108.3, 1), expect.closeTo(112.3, 1)]); // 104.3 is inside the noise
+        const [near] = stopPlaces([{ timeframe: '60', bars }], false, 100, 4);
+        expect(near!.stop).toBeCloseTo(near!.behind.price + 0.6);
+        expect(at(true, 105)).toEqual([expect.closeTo(102.7, 1), expect.closeTo(100.7, 1), expect.closeTo(97.7, 1)]);
+        expect(at(true, 90)).toEqual([]);
+    });
+
+    it('test_idea calls out a wide stop when a nearer one is protected too, and prices both', async () => {
+        const bars = through([100, 110, 104, 112, 103, 113, 101, 108, 102, 107, 100, 106, 99, 104, 100, 104, 100, 103], 8, 1);
+        const ctx = contextOf(await chartOf({ 'AAA 60': bars }));
+        const wide = await ok(ctx, 'test_idea', { direction: 'short', entry: 103, stop: 113.5, target: 88 });
+        expect(wide.warnings.join()).toContain('nearer ones');
+        expect(wide.this_stop.away).toBe('10.2%');
+        const [near] = wide.other_stops;
+        expect(near.stop).toBeLessThan(113.5);
+        expect(near.behind).toMatch(/^the high of 2026-.* at 10\d.*, 60$/);
+        expect(near.reward_to_risk).toBeGreaterThan(wide.this_stop.reward_to_risk);
+        const fixed = await ok(ctx, 'test_idea', { direction: 'short', entry: 103, stop: near.stop, target: 88 });
+        expect(fixed.warnings.join()).not.toContain('nearer ones');
     });
 
     it('draw says when the result is hard to read', async () => {
