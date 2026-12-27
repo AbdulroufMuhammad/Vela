@@ -138,18 +138,27 @@ export function claudeAnalyst() {
         configureServer(server) {
             const running = new Map();
             const mcp = server.config.plugins.find((p) => p.name === 'vela-mcp').api;
-            server.ws.on('claude:ask', async ({ id, text, model, session }, client) => {
-                const emit = (event) => client.send('claude:event', { id, event });
+            const ledger = server.config.plugins.find((p) => p.name === 'replay-test')?.api;
+            server.ws.on('claude:ask', async ({ id, text, model, session, test }, client) => {
+                const emit = (event) => {
+                    if (test) ledger.hear(test, event);
+                    client.send('claude:event', { id, event });
+                };
                 // Whoever reaches this spends the owner's Claude plan, so a shared dev server must not offer it.
                 if (!isLoopback(client.socket?._socket?.remoteAddress)) return emit({ type: 'end', ok: false, note: 'The analyst answers only on the computer it runs on.' });
                 if (running.has(client)) return emit({ type: 'end', ok: false, note: 'It is still answering the last message.' });
+                const refused = test && ledger.admit(test);
+                if (refused) return client.send('claude:event', { id, event: { type: 'end', ok: false, note: refused } });
                 let early = false;
                 running.set(client, { stop: () => void (early = true) }); // taken while the prompt loads
                 const pass = mcp.admit(client);
                 try {
                     const { ANALYST_PROMPT } = await server.ssrLoadModule('/@fs' + new URL('../packages/vela-agent/src/index.ts', import.meta.url).pathname);
                     const { port } = server.httpServer.address();
-                    const servers = { vela: { type: 'http', url: `http://localhost:${port}/mcp?page=${pass}` }, ...twelveData(server.config.root + '/..') };
+                    const servers = {
+                        vela: { type: 'http', url: `http://localhost:${port}/mcp?page=${pass}` }, // Twelve Data knows today's prices, and a case of the replay test must not.
+                        ...(test ? {} : twelveData(server.config.root + '/..')),
+                    };
                     if (early) throw Object.assign(new Error(), { stopped: true });
                     const run = ask({ text: String(text), model, session, prompt: ANALYST_PROMPT, servers }, (event) => {
                         if (event.type === 'end') {

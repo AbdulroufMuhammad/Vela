@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Vela — replay test</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                min-height: 100%;
+                background: #131722;
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            }
+            #app {
+                box-sizing: border-box;
+                max-width: 1240px;
+                min-height: 100vh;
+                margin: 0 auto;
+                padding: 28px 24px 60px;
+                color: var(--vela-fg);
+                font-size: 14px;
+                line-height: 1.5;
+            }
+            header {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 8px 16px;
+            }
+            h1,
+            h2 {
+                margin: 0;
+                color: var(--vela-fg-bright);
+                font-size: 20px;
+            }
+            h2 {
+                margin: 32px 0 8px;
+                font-size: 15px;
+            }
+            p {
+                max-width: 76ch;
+                margin: 8px 0;
+                color: var(--vela-fg-muted);
+            }
+            #state {
+                margin-right: auto;
+                color: var(--vela-fg-muted);
+                font-variant-numeric: tabular-nums;
+            }
+            #frames {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+                gap: 12px;
+            }
+            #frames:not(:empty) {
+                margin-top: 20px;
+            }
+            figure {
+                margin: 0;
+                overflow: hidden;
+                border: 1px solid var(--vela-border);
+                border-radius: 8px;
+            }
+            figure div {
+                position: relative;
+                aspect-ratio: 12 / 7;
+                overflow: hidden;
+            }
+            iframe {
+                width: 1200px;
+                height: 700px;
+                border: 0;
+                transform-origin: 0 0;
+                pointer-events: none;
+            }
+            figcaption {
+                padding: 8px 12px;
+                color: var(--vela-fg-muted);
+                font-size: 13px;
+            }
+            .wide {
+                overflow-x: auto;
+            }
+            table {
+                width: 100%;
+                border-collapse: collapse;
+                font-variant-numeric: tabular-nums;
+            }
+            th,
+            td {
+                padding: 8px 12px 8px 0;
+                border-bottom: 1px solid var(--vela-border);
+                text-align: right;
+                white-space: nowrap;
+            }
+            th {
+                color: var(--vela-fg-muted);
+                font-weight: 500;
+            }
+            th:first-child,
+            td:first-child {
+                text-align: left;
+            }
+            [data-tone='up'] {
+                color: var(--vela-up, #089981);
+            }
+            [data-tone='down'] {
+                color: var(--vela-down, #f23645);
+            }
+        </style>
+    </head>
+    <body>
+        <div id="app">
+            <header>
+                <h1>Replay test</h1>
+                <span id="state" role="status"></span>
+            </header>
+            <p id="lead"></p>
+            <div id="frames"></div>
+            <h2>The analyst beside simple rules</h2>
+            <div class="wide"><table id="standings"></table></div>
+            <p id="verdict"></p>
+            <h2>Every case</h2>
+            <div class="wide"><table id="cases"></table></div>
+        </div>
+        <script type="module" src="./replay.ts"></script>
+    </body>
+</html>

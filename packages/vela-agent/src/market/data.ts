@@ -5,6 +5,30 @@ import { timeframeToMs, type OHLCV, type Vela } from '@luxalgo/vela';
 const FRESH_MS = 20_000;
 const cache = new WeakMap<Vela, Map<string, { at: number; bars: Promise<OHLCV[]> }>>();
 
+/** Where the last switch of timeframe left a replay, and the time it had reached before. */
+const reached = new WeakMap<Vela, { cursor: number; timeframe: string; end: number }>();
+
+/**
+ * What time it is in a replay: the end of its last candle, or null outside one. A bigger timeframe
+ * shows only candles that were over by then, so on the weekly chart the clock is ahead of the candles.
+ */
+export function replayClock(chart: Vela): number | null {
+    const { active, cursorTime } = chart.replay.state;
+    if (!active || cursorTime === null) return null;
+    const timeframe = String(chart.market.timeframe ?? '');
+    const kept = reached.get(chart);
+    return kept?.cursor === cursorTime && kept.timeframe === timeframe ? kept.end : cursorTime + timeframeToMs(timeframe);
+}
+
+/** After a switch of timeframe: bring the replay back up to the time it had reached. */
+export async function catchUp(chart: Vela, end: number): Promise<void> {
+    const timeframe = String(chart.market.timeframe ?? '');
+    const size = timeframeToMs(timeframe);
+    if ((chart.replay.state.cursorTime ?? end) + size < end) await chart.replay.start({ from: end - size });
+    const cursor = chart.replay.state.cursorTime;
+    if (cursor !== null) reached.set(chart, { cursor, timeframe, end });
+}
+
 export async function barsAt(chart: Vela, timeframe: string | undefined, count = 500): Promise<OHLCV[]> {
     const here = String(chart.market.timeframe ?? '').toUpperCase();
     const tf = timeframe?.trim().toUpperCase() || here;
@@ -16,8 +40,7 @@ export async function barsAt(chart: Vela, timeframe: string | undefined, count =
 
     const shown = chart.replay.state.active ? chart.bars({ limit: 1 })[0] : undefined;
     if (chart.replay.state.active && !shown) return [];
-    // In a replay, up to the end of the last bar shown.
-    const end = shown && shown.time + timeframeToMs(here);
+    const end = shown && (replayClock(chart) ?? shown.time + timeframeToMs(here));
     let kept = cache.get(chart);
     if (!kept) cache.set(chart, (kept = new Map()));
     const key = `${found.provider}:${found.ticker} ${tf} ${count} ${end ?? ''}`;

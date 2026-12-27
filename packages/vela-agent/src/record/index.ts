@@ -2,6 +2,7 @@
 // the market did next. Calls are scored when someone looks, from the candles since, so nothing has
 // to run in between.
 import { timeframeToMs, type OHLCV, type Vela } from '@luxalgo/vela';
+import { replayClock } from '../market/data';
 import { atrSeries } from '../market/measure';
 import type { Conclusion } from '../tools';
 import { HORIZON, score, settled, type Call } from './score';
@@ -32,8 +33,7 @@ export function scoringTimeframe(timeframe: string): string {
 
 /** What time it is on a chart: in a replay, the end of the last candle shown. */
 function clock(chart: Vela | null): number {
-    const replay = chart?.replay.state;
-    return replay?.active ? (replay.cursorTime ?? 0) + timeframeToMs(chart!.market.timeframe ?? '') : Date.now();
+    return chart?.replay.state.active ? (replayClock(chart) ?? 0) : Date.now();
 }
 
 export class TrackRecord {

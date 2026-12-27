@@ -1,4 +1,5 @@
 import { chartTypes, priceStyleApplies } from '@luxalgo/vela/plugin';
+import { catchUp, replayClock } from '../market/data';
 import { barRows, isoTime, readTime } from './format';
 import { loadedBars } from './market';
 import { ToolError, type AgentTool, type ToolContext } from './types';
@@ -61,6 +62,7 @@ export const switchMarket: AgentTool = {
 
 async function load({ chart, signal }: ToolContext, market: { symbol?: string; timeframe?: string }): Promise<void> {
     const replaying = chart.replay.state.active;
+    const clock = replayClock(chart);
     await chart.setMarket(market);
     await chart.ready();
     if (!replaying) return;
@@ -72,6 +74,7 @@ async function load({ chart, signal }: ToolContext, market: { symbol?: string; t
         if (!chart.replay.state.active || Date.now() > until) throw new ToolError('The replay did not carry over to that timeframe.');
         await new Promise((r) => setTimeout(r, 50));
     }
+    if (clock !== null) await catchUp(chart, clock);
 }
 
 const BUILTIN_STYLES = ['candles', 'bars', 'line', 'area'];

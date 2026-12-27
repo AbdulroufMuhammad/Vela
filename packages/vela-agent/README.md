@@ -120,6 +120,29 @@ Claude reads its record before each analysis and adjusts its confidence. Calls a
 `.vela/calls.jsonl` on your computer, which Git ignores. Calls you discard from the chart stay in the
 record. A stock split after a call makes its prices wrong for that call.
 
+## Test Claude on past charts
+
+Waiting for enough live calls takes weeks. The replay test gives a first picture sooner: Claude
+analyzes 40 hourly crypto charts that each end at a past date, and its calls are scored on what
+came next. Start the playground, open `http://localhost:5190/replay.html`, and select **Start**.
+
+- **It uses your Claude plan.** Three analyses run at a time, for a minute or two each. The test stops
+  after 40, and **Pause** stops it sooner. Results are kept, so you can close the page and go on later.
+- **Claude cannot see what came next.** Later prices are not hidden but absent: the chart's data ends
+  at the date. There is no news, no Twelve Data and no record of the other cases. The dates lie after
+  what the models learned from.
+- **Nobody picks the results.** The charts, dates and rules are fixed in `playground/replay-plan.ts` and
+  `src/replay`. Each chart gets one try, and its first answer counts.
+
+The page sets Claude beside three rules on the same charts, after 0.1% costs: with the last 50 candles,
+against them, and on Claude's side but with a plain stop and target. The last one shows whether
+Claude's entries and stops help. The column on the right gives how far Claude is ahead per chart,
+with its 95% range. If that range includes 0, the test does not tell the two apart. Forty charts can
+show a big difference, not a small one.
+
+The results are in `.vela/replay.jsonl`, and every step Claude took is in `.vela/replay/`. To run the
+test again, move both away first.
+
 ## Drive the chart from a terminal
 
 The playground serves an MCP address, `http://localhost:5190/mcp`, and `.mcp.json` points Claude
@@ -208,6 +231,9 @@ Indicators are Vela's built-in ones. No script runs.
 | 6.3 Setup | A trade idea names its strategy and evidence, can wait for a close, and is scored that way. | `test/tools.test.ts`, `test/record.test.ts`, `test/panel.test.ts` |
 | 6.4 Stops | Every place with a reason for a stop is found and priced, and a needlessly wide one is called out; the best plan comes first. | `test/study.test.ts` |
 | 6.5 Live | Claude gives different markets different strategies. | `playground/agent.html`, by hand |
+| 7.1 Replay test | A sealed chart has no later candle on any timeframe; the limit holds across restarts; each case gets one try. | `test/replay.test.ts`, `test/replay-ledger.test.ts` |
+| 7.2 Comparison | Claude and the rules are scored on the same prices, from the same moment, after the same costs. | `test/replay.test.ts` |
+| 7.3 Results | Forty analyses are scored, with no later price in any step. | `playground/replay.html`, by hand |
 
 ```sh
 npx vitest run packages/vela-agent test/twelve

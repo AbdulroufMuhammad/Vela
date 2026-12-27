@@ -6,7 +6,8 @@ import { registerSidePanel, registerWidgetAttachment } from "../src/plugin";
 import { BinanceProvider } from "../src/data/providers/binance";
 import { TwelveDataProvider } from "../src/data/providers/twelvedata";
 import { ChartControl, TrackRecord, type Call } from "../packages/vela-agent/src";
-import { analystPanel, type AnalystBackend, type AnswerEvent } from "../packages/vela-agent/src/panel";
+import { analystPanel } from "../packages/vela-agent/src/panel";
+import { claudeBackend } from "./claude-backend";
 
 const hot = import.meta.hot!;
 const MODEL_KEY = "vela-analyst-model";
@@ -16,27 +17,7 @@ const MODELS = [
   { id: "haiku", name: "Claude Haiku", provider: "claude", hint: "Quick questions" },
 ];
 
-let asked = 0;
-const waiting = new Map<string, (event: AnswerEvent) => void>();
-hot.on("claude:event", ({ id, event }: { id: string; event: AnswerEvent }) => {
-  const hear = waiting.get(id);
-  if (event.type === "end") waiting.delete(id);
-  hear?.(event);
-});
-// The server that ran the answers is gone, and they with it.
-hot.on("vite:ws:disconnect", () => {
-  for (const hear of waiting.values()) hear({ type: "end", ok: false, note: "The connection to the playground server was lost. Start `npm run playground` again." });
-  waiting.clear();
-});
-
-const claude: AnalystBackend = {
-  ask(request, onEvent) {
-    const id = String((asked += 1));
-    waiting.set(id, onEvent);
-    hot.send("claude:ask", { id, ...request });
-    return { stop: () => hot.send("claude:stop") };
-  },
-};
+const claude = claudeBackend(hot);
 
 const chart = () => ws.cell("c1")?.chart ?? null;
 // The calls are kept in a file on this computer (scripts/track-record.mjs).
