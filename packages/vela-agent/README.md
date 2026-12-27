@@ -140,6 +140,12 @@ Claude's entries and stops help. The column on the right gives how far Claude is
 with its 95% range. If that range includes 0, the test does not tell the two apart. Forty charts can
 show a big difference, not a small one.
 
+**The first result (December 27, 2026, Claude Opus).** Claude showed no edge. Its direction was right in
+17 of 33 settled calls (52%), and it claimed 52% on average. It had 32 trade ideas: 22 never reached their
+entry, and of the 10 that did, 2 won, for −5.0R together. The plain trade on its side made −3.3R, the trend
+rule −20.2R and the rule against the trend +2.3R. Every range of the lead includes 0. A second scorer
+that shares no code with the page gave the same totals.
+
 The results are in `.vela/replay.jsonl`, and every step Claude took is in `.vela/replay/`. To run the
 test again, move both away first.
 

@@ -134,6 +134,7 @@ function draw(): void {
   const list = [...outcomes.values()];
   const failed = [...rows.values()].filter((r) => r.begun && !r.said && !working.has(r.id)).length;
   go.el.textContent = on ? "Pause" : rows.size ? "Go on" : "Start";
+  go.el.hidden = !on && !working.size && (!left().length || rows.size >= limit);
   go.el.toggleAttribute("disabled", !on && (!left().length || rows.size >= limit));
   $("state").textContent = [`${list.length} of ${CASES.length} scored`, working.size ? `${working.size} running` : "", failed ? `${failed} without a conclusion` : "", !on && working.size ? "pausing after these" : ""].filter(Boolean).join(", ");
   $("lead").textContent =
